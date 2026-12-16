@@ -1,0 +1,119 @@
+{
+  "nav": {
+    "home": "Startseite",
+    "tools": "Stampfer",
+    "roads": "Straßen",
+    "mods": "Kompatibilität",
+    "editor": "Straßeneditor",
+    "install": "Installation"
+  },
+  "ui": {
+    "get": "Herunterladen",
+    "watch": "Im Spiel ansehen",
+    "language": "Sprache",
+    "search": "Handbuch durchsuchen",
+    "empty": "Keine Treffer. Versuche ein kürzeres Wort.",
+    "close": "Schließen",
+    "gallery": "Galerie",
+    "menu": "Menü",
+    "guide": "Handbuch",
+    "issue": "Fehler melden"
+  },
+  "field": {
+    "tool": "Werkzeug",
+    "surface": "Belag",
+    "length": "Länge",
+    "width": "Breite",
+    "material": "Material",
+    "blocks": "Blöcke",
+    "recipe": "Rezepte",
+    "version": "Spielversion",
+    "loader": "Modloader",
+    "estimate": "Materialbedarf"
+  },
+  "title": {
+    "home": "Minecraft-Mod für Straßen zwischen Dörfern",
+    "tools": "Straßen beim Gehen bauen",
+    "roads": "Wege zwischen Dörfern in Minecraft",
+    "mods": "Modpacks und Kompatibilität",
+    "editor": "Straßen auf der Karte planen",
+    "install": "Four Winds Roadworks installieren"
+  },
+  "lead": {
+    "home": "Baue in Minecraft Straßen, indem du die Strecke abläufst. Zwischen Dörfern entstehen Straßen mit Brücken, Wegweisern und Gasthäusern.",
+    "tools": "Ein Stampfer verlegt den Belag über die ganze Breite. Lege einen Feldweg an oder pflastere eine fünf Blöcke breite Straße.",
+    "roads": "Four Winds verbindet Dörfer und Kreuzungen in der Oberwelt. Schmale Pfade führen zu Tempeln, Außenposten und Hexenhütten.",
+    "mods": "Welche Bauwerke einen Anschluss bekommen und wie Biome und Servereinstellungen den Straßenbau beeinflussen.",
+    "editor": "Plane vor dem Erstellen der Welt einen Weg zu deiner künftigen Basis und entferne störende Straßen.",
+    "install": "Wähle deine Version der Minecraft Java Edition und den passenden Modloader. Die Links laden die JAR-Dateien von GitHub herunter."
+  },
+  "shot": {
+    "cairn": "Steinmännchen am Weg in der Savanne",
+    "bridge": "Steinbrücke über einen Fluss",
+    "gate": "Weg am Dorftor",
+    "inn": "Gasthaus in der Dämmerung",
+    "walk": "Ein Eisenstampfer pflastert einen Weg über die Wiese",
+    "surfaces": "Von links nach rechts Steinziegel, Pflaster, Kies und Erde",
+    "map": "Straßen am Startpunkt einer gespeicherten Welt",
+    "plan": "Straßeneditor vor dem Erstellen der Welt"
+  },
+  "build": {
+    "use": "Packe den Belag ins Inventar. Klicke mit dem Stampfer in der Hand rechts und gehe los. Die Straße folgt deinen Kurven. Ein weiterer Rechtsklick beendet den Bau.",
+    "upgrade": "Gehe mit einem Eisenstampfer und Pflastersteinen über deinen Feldweg. Der stärkere Stampfer verbreitert und pflastert ihn.",
+    "terrain": "Der Weg folgt dem Gelände. Ackerboden, Dorfpfade und generierte Straßen bleiben erhalten. Eisen und Diamant eignen sich auch für Naturstein.",
+    "repair": "Repariere den Stampfer am Amboss mit seinem Ausgangsmaterial. Haltbarkeit und Reparatur sind möglich.",
+    "cost": "Im Überlebensmodus brauchst du standardmäßig ein Stück Belag pro Block. Kurven und Steigungen können die Schätzung für gerade Strecken verändern.",
+    "pack": "Der Beutel fasst neun Stapel. Der Stampfer verbraucht zuerst loses Material, dann den Vorrat im Beutel."
+  },
+  "craft": {
+    "tool": "Lege einen Stock in die Mitte und einen darunter. Oben, links und rechts vom mittleren Stock liegen Stämme, Bruchstein, Eisenbarren oder Diamanten.",
+    "roadbed": "Kombiniere Erde, Sand und Kies.",
+    "setts": "Lege zwei Bruchsteine über zwei Einheiten Straßenbett.",
+    "bricks": "Lege zwei Steinziegel über zwei Pflastersteine.",
+    "pack": "Lege Fäden in die oberen Ecken und Leder in die übrigen sechs Randfelder. Die Mitte bleibt frei."
+  },
+  "trip": {
+    "signs": "Wegweiser zeigen Ziel und Entfernung in Blöcken. Nebenstraßen führen zum Dorf, Hauptstraßen zu weiter entfernten Kreuzungen.",
+    "style": "Straßen umgehen Seen und führen in Serpentinen bergauf. Holzstämme tragen den Weg im Sumpf, Sandsteinspuren markieren ihn in der Wüste und Pfähle im Schnee.",
+    "stops": "An Kreuzungen stehen mitunter Brunnen und an langen Straßen Gasthäuser mit Stall. Holz- oder Steinbrücken überspannen Flussengen.",
+    "speed": "Auf generierten Straßen bist du zu Fuß und zu Pferd standardmäßig 15 % schneller. Dorfwege, selbst gebaute Wege und Straßen vor 0.4.0 zählen nicht.",
+    "legacy": "In 0.6.1 gibt es das volle Netz ab Minecraft 1.18.2. In 1.12.2 und 1.16.5 treffen sich vier Hauptstraßen mit kurzen Abzweigen zu den Dörfern.",
+    "config": "Für reinen Handbau setze vor dem Erstellen der Welt roads=false. Mit roadSpeedBonus=0 entfällt der Geschwindigkeitsbonus."
+  },
+  "setup": {
+    "choose": "Prüfe Spielversion und Modloader. Sichere deine Welt vor dem Update.",
+    "install": "Lege die JAR-Datei in den Ordner mods deines Spielprofils. Entferne ältere Versionen von Four Winds und starte das passende Profil.",
+    "fabric": "Fabric braucht ab Minecraft 1.16.5 zusätzlich die passende Fabric API.",
+    "save": "Stampfer funktionieren sofort. Neue Straßen entstehen nur in neu generierten Chunks der Oberwelt. Erkunde unbekanntes Gebiet.",
+    "server": "Installiere dieselbe Version auf dem Server und allen Clients. Für Legacy Fabric 1.12.2 gibt es keine Stampfer.",
+    "help": "Prüfe die Abhängigkeiten. Schicke bei Fehlern das Startprotokoll, die Spielversion und den Modloader mit."
+  },
+  "compat": {
+    "places": "Straßen führen zu Dörfern aus Towns and Towers und Pfade zu Schenken aus Dungeons and Taverns, sofern die Gebäude in Reichweite liegen.",
+    "biomes": "Bei Terralith und Biomes O’ Plenty richtet sich der Belag nach dem Biom. Straßen folgen dem Gelände von Tectonic.",
+    "tfc": "In TerraFirmaCraft fehlen die üblichen Dörfer. Suche nach Kreuzungen und Gebäuden anderer Mods.",
+    "via": "Via Romana erkennt gestampfte Straßen für die Schnellreise. Die alte Version für Forge 1.19.2 erkennt vor allem gepflasterte Hauptstraßen.",
+    "packs": "Modpacks sind willkommen. Füge in unterstützten Versionen über die folgenden Struktur-Tags Siedlungen, Ziele und Ruinen hinzu.",
+    "server": "Stampfer beachten Baurechte. Operatoren stoppen sie mit /fourwinds rammers off. Im Protokoll steht, wer wo gebaut hat."
+  },
+  "preview": {
+    "status": "Für 0.7.0 in Arbeit. Der Download von 0.6.1 enthält keinen Editor. Beide Builds für 1.12.2 behalten das alte System.",
+    "route": "Drücke R und wähle mit 1, 2 oder 3 die Straßenart. Klicke zwei Punkte auf Land, Straßen oder in Dörfern im Abstand von 24 bis 3200 Blöcken an. Der Editor sucht einen Weg.",
+    "remove": "Mit X und einem Klick entfernst du eine Straße. Strg+Z macht eine Änderung rückgängig, Strg+Y stellt sie wieder her.",
+    "spawn": "Drücke P und klicke auf Land, um den Startpunkt zu setzen. Pos1 zentriert die Karte.",
+    "export": "Strg+S speichert eine .roadplan-Datei. Kopiere sie in denselben Serverordner. Erstelle die neue Welt mit demselben Seed, derselben Vorlage und denselben Mods.",
+    "maps": "Fahrende Händler und Kartografen ab Lehrling verkaufen Straßenkarten, die auch unerforschtes Gebiet zeigen.",
+    "signs": "Kombiniere ein Schild über einem Stock. Benenne den Wegweiser am Amboss und benutze ihn schleichend an einem Block zu Hause. An der Kreuzung zeigt er den Heimweg."
+  },
+  "misc": {
+    "see": "Mehr erfahren",
+    "seed": "Startwert",
+    "disclosure": "Mit KI-Unterstützung entwickelt. Alle Aufnahmen stammen aus Minecraft.",
+    "dev": "In Arbeit",
+    "copied": "Kopiert",
+    "newfaq": "Braucht der Server die Mod?",
+    "oldfaq": "Kann ich meine Welt behalten?",
+    "toolsfaq": "Wie schalte ich die Straßengenerierung aus?",
+    "release": "Aktuelle Version"
+  }
+}

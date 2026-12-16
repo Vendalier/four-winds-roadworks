@@ -1,0 +1,119 @@
+{
+  "nav": {
+    "home": "Home",
+    "tools": "Mazzaranghe",
+    "roads": "Strade",
+    "mods": "Compatibilità",
+    "editor": "Editor stradale",
+    "install": "Installazione"
+  },
+  "ui": {
+    "get": "Scarica",
+    "watch": "Guarda in gioco",
+    "language": "Lingua",
+    "search": "Cerca nella guida",
+    "empty": "Nessun risultato. Prova con meno parole.",
+    "close": "Chiudi",
+    "gallery": "Galleria",
+    "menu": "Menu",
+    "guide": "Guida al gioco",
+    "issue": "Segnala un problema"
+  },
+  "field": {
+    "tool": "Attrezzo",
+    "surface": "Fondo",
+    "length": "Lunghezza",
+    "width": "Larghezza",
+    "material": "Materiale",
+    "blocks": "blocchi",
+    "recipe": "Ricette",
+    "version": "Versione del gioco",
+    "loader": "Mod loader",
+    "estimate": "Consumo stimato"
+  },
+  "title": {
+    "home": "Mod per costruire strade e collegare villaggi in Minecraft",
+    "tools": "Costruisci strade camminando",
+    "roads": "Strade tra i villaggi di Minecraft",
+    "mods": "Modpack e compatibilità",
+    "editor": "Traccia le strade sulla mappa",
+    "install": "Scarica e installa Four Winds Roadworks"
+  },
+  "lead": {
+    "home": "Costruisci strade mentre cammini in Minecraft. Segui i cartelli da un villaggio all’altro, attraversa ponti di pietra e fermati nelle locande lungo il percorso.",
+    "tools": "La mazzaranga copre l’intera larghezza in una passata. Collega la base al villaggio o lastrica il corso principale.",
+    "roads": "Durante la generazione del mondo Four Winds collega i villaggi e gli incroci. I sentieri portano a templi, avamposti e capanne delle streghe.",
+    "mods": "Quali strutture vengono collegate, come cambia il fondo tra i biomi e come gestire i lavori sul server.",
+    "editor": "Esamina il terreno intorno al punto di generazione, aggiungi una strada per la futura base o rimuovi un percorso prima di creare il mondo.",
+    "install": "Seleziona la versione di Minecraft Java Edition e il mod loader per scaricare il JAR ufficiale da GitHub."
+  },
+  "shot": {
+    "cairn": "Ometto di pietra nella savana",
+    "bridge": "Ponte di pietra sul fiume",
+    "gate": "Via d’ingresso al villaggio",
+    "inn": "Locanda al tramonto",
+    "walk": "Una mazzaranga di ferro posa sampietrini nel prato",
+    "surfaces": "Da sinistra, mattoni di pietra, sampietrini, ghiaia e terra",
+    "map": "Rete stradale di un mondo salvato",
+    "plan": "Editor stradale prima della creazione del mondo"
+  },
+  "build": {
+    "use": "Tieni il materiale nell’inventario. Fai clic destro con la mazzaranga, percorri il tragitto e fai di nuovo clic destro per fermarti. La strada segue le curve.",
+    "upgrade": "Per allargare la via della fattoria ripassaci con la mazzaranga di ferro e i sampietrini. Puoi migliorare i percorsi realizzati con attrezzi di livello inferiore.",
+    "terrain": "Di norma la mazzaranga segue il terreno e risparmia campi arati, vie dei villaggi e strade generate. Ferro e diamante funzionano anche su roccia naturale.",
+    "repair": "Riparala sull’incudine con il materiale originale. Accetta Indistruttibilità e Ripristino.",
+    "cost": "In sopravvivenza si consuma di norma un pezzo per blocco. La stima vale per un rettilineo. Curve e dislivelli possono cambiare il totale.",
+    "pack": "Lo zaino da selciatore contiene nove pile. L’attrezzo usa prima il materiale sfuso."
+  },
+  "craft": {
+    "tool": "Metti un bastone al centro e uno sotto. Sopra e ai lati del centro metti tronchi, pietrisco, lingotti di ferro o diamanti.",
+    "roadbed": "Combina terra, sabbia e ghiaia.",
+    "setts": "Due blocchi di pietrisco sopra due di massicciata.",
+    "bricks": "Due mattoni di pietra sopra due sampietrini.",
+    "pack": "Cordicella nei due angoli superiori e cuoio nelle altre sei caselle esterne. Lascia vuoto il centro."
+  },
+  "trip": {
+    "signs": "Agli incroci i cartelli indicano mete e distanze in blocchi. Le vie locali portano ai villaggi e gli stradoni collegano incroci lontani.",
+    "style": "Le strade aggirano i laghi e salgono a tornanti. Cerca tronchi nelle paludi, solchi di arenaria nei deserti e pali nella neve.",
+    "stops": "Puoi trovare un pozzo all’incrocio, una locanda con stalla sui lunghi tragitti e ponti di legno o pietra dove il fiume si restringe.",
+    "speed": "Sulle strade generate ti muovi di norma il 15% più velocemente a piedi e a cavallo. Il bonus esclude vie dei villaggi, strade manuali e percorsi precedenti alla 0.4.0.",
+    "legacy": "Con la 0.6.1 la rete completa parte da Minecraft 1.18.2. Su 1.12.2 e 1.16.5 ci sono quattro arterie e brevi diramazioni per i villaggi.",
+    "config": "Per usare solo le mazzaranghe imposta roads=false prima di creare il mondo. Con roadSpeedBonus=0 disattivi il bonus."
+  },
+  "setup": {
+    "choose": "Verifica versione e mod loader. Salva una copia del mondo prima di aggiornare.",
+    "install": "Metti il JAR nella cartella mods del profilo, togli le copie precedenti della mod e avvia quel profilo.",
+    "fabric": "Con Fabric dalla 1.16.5 installa anche la versione corretta di Fabric API.",
+    "save": "Puoi costruire subito. Le strade automatiche compaiono solo nei nuovi chunk del mondo principale. Esplora oltre le zone già visitate.",
+    "server": "Installa la stessa versione sul server e su ogni client. Legacy Fabric 1.12.2 non include mazzaranghe.",
+    "help": "Se il gioco non parte verifica le dipendenze. Allega versione del gioco, mod loader e log di avvio alla segnalazione."
+  },
+  "compat": {
+    "places": "Se vicini alla rete, i villaggi di Towns and Towers e le taverne di Dungeons and Taverns possono avere un accesso.",
+    "biomes": "Con Terralith e Biomes O’ Plenty il fondo segue il bioma. I tracciati si adattano al rilievo di Tectonic.",
+    "tfc": "TerraFirmaCraft non ha villaggi standard. Cerca strade tra incroci e strutture di altre mod.",
+    "via": "Via Romana consente il viaggio rapido sulle strade manuali. La vecchia versione Forge 1.19.2 riconosce soprattutto le arterie lastricate.",
+    "packs": "Puoi includere la mod nei modpack. Nelle versioni compatibili usa questi tag per insediamenti, luoghi di interesse e rovine.",
+    "server": "Le mazzaranghe rispettano i permessi di costruzione. Gli operatori possono sospenderle con /fourwinds rammers off. Il log indica l’autore di ciascun tratto."
+  },
+  "preview": {
+    "status": "In sviluppo per la 0.7.0. L’editor è assente dalla 0.6.1. Entrambe le edizioni 1.12.2 mantengono il sistema precedente.",
+    "route": "Premi R e scegli il tipo di strada con 1, 2 o 3. Fai clic su due punti a terra, in un villaggio o su una strada, distanti da 24 a 3200 blocchi. L’editor cerca un percorso.",
+    "remove": "Premi X e seleziona la strada da eliminare. Ctrl+Z annulla e Ctrl+Y ripristina.",
+    "spawn": "Premi P e fai clic sulla terraferma per spostare il punto di generazione. Home vi centra la mappa.",
+    "export": "Ctrl+S salva un file .roadplan. Copialo nella stessa cartella sul server. Usa lo stesso seme, la stessa preimpostazione e le stesse mod per il nuovo mondo.",
+    "maps": "Il mercante ambulante e i cartografi dal livello apprendista possono vendere mappe delle strade vicine anche in zone inesplorate.",
+    "signs": "Metti un cartello sopra un bastone. Rinominalo sull’incudine e usalo da accovacciato su un blocco di casa. Posalo all’incrocio per indicare la via del ritorno."
+  },
+  "misc": {
+    "see": "Scopri di più",
+    "seed": "Seme del mondo",
+    "disclosure": "Sviluppato con l’aiuto dell’IA. Immagini e video acquisiti in Minecraft.",
+    "dev": "In sviluppo",
+    "copied": "Copiato",
+    "newfaq": "Serve anche sul server?",
+    "oldfaq": "Funziona in un mondo esistente?",
+    "toolsfaq": "Posso disattivare la generazione delle strade?",
+    "release": "Versione attuale"
+  }
+}

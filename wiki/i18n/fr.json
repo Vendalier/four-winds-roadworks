@@ -1,0 +1,119 @@
+{
+  "nav": {
+    "home": "Accueil",
+    "tools": "Dames",
+    "roads": "Routes",
+    "mods": "Compatibilité",
+    "editor": "Éditeur de routes",
+    "install": "Installation"
+  },
+  "ui": {
+    "get": "Télécharger",
+    "watch": "Voir en jeu",
+    "language": "Langue",
+    "search": "Rechercher dans le guide",
+    "empty": "Aucun résultat. Essayez un terme plus court.",
+    "close": "Fermer",
+    "gallery": "Galerie",
+    "menu": "Menu",
+    "guide": "Guide de jeu",
+    "issue": "Signaler un bug"
+  },
+  "field": {
+    "tool": "Outil",
+    "surface": "Revêtement",
+    "length": "Longueur",
+    "width": "Largeur",
+    "material": "Matériau",
+    "blocks": "blocs",
+    "recipe": "Recettes",
+    "version": "Version du jeu",
+    "loader": "Chargeur",
+    "estimate": "Quantité estimée"
+  },
+  "title": {
+    "home": "Mod Minecraft pour construire des routes et relier les villages",
+    "tools": "Tracez des routes en marchant",
+    "roads": "Des routes entre les villages de Minecraft",
+    "mods": "Compatibilité et modpacks",
+    "editor": "Dessinez vos routes sur la carte",
+    "install": "Télécharger et installer Four Winds Roadworks"
+  },
+  "lead": {
+    "home": "Construisez des routes en marchant dans Minecraft. Suivez les panneaux de village en village, traversez les rivières sur des ponts de pierre et faites halte à l’auberge.",
+    "tools": "La dame pose toute la largeur du chemin en un passage. Reliez votre base au village ou pavez la rue principale.",
+    "roads": "Four Winds relie villages et carrefours à la génération du monde. Des sentiers mènent aux temples, aux avant-postes et aux cabanes de sorcière.",
+    "mods": "Quelles structures sont desservies, comment le biome influe sur la chaussée et comment gérer les travaux sur un serveur.",
+    "editor": "Examinez le relief près du point d’apparition. Ajoutez un chemin vers votre future base ou supprimez une route avant de créer le monde.",
+    "install": "Sélectionnez votre version de Minecraft Java Edition et votre chargeur de mods pour télécharger le fichier JAR officiel sur GitHub."
+  },
+  "shot": {
+    "cairn": "Cairn au bord d’un chemin de savane",
+    "bridge": "Pont de pierre sur la rivière",
+    "gate": "Chemin à l’entrée du village",
+    "inn": "Auberge au crépuscule",
+    "walk": "Une dame en fer pave un chemin dans la prairie",
+    "surfaces": "De gauche à droite, pierre taillée, pavés, gravier et terre",
+    "map": "Réseau routier d’un monde sauvegardé",
+    "plan": "Éditeur de routes avant la création du monde"
+  },
+  "build": {
+    "use": "Gardez les matériaux dans votre inventaire. Faites un clic droit avec la dame, parcourez le trajet puis faites un second clic droit. La route suit vos virages.",
+    "upgrade": "Pour élargir le chemin de la ferme et le paver, repassez avec une dame en fer et des pavés. Vous pouvez améliorer les chemins réalisés avec un outil de rang inférieur.",
+    "terrain": "Par défaut, la dame suit le relief et préserve les terres labourées, les rues des villages et les routes générées. Le fer et le diamant permettent de travailler la roche naturelle.",
+    "repair": "Réparez la dame sur une enclume avec son matériau d’origine. Elle accepte Solidité et Raccommodage.",
+    "cost": "En survie, comptez une unité par bloc par défaut. L’estimation vaut pour une ligne droite. Les virages et les pentes peuvent modifier le total.",
+    "pack": "Le sac de paveur contient neuf piles. La dame utilise d’abord les matériaux hors du sac."
+  },
+  "craft": {
+    "tool": "Mettez un bâton au centre et un autre juste dessous. Au-dessus et de part et d’autre du centre, placez des bûches, des pierres, des lingots de fer ou des diamants.",
+    "roadbed": "Mélangez terre, sable et gravier.",
+    "setts": "Deux blocs de pierre brute au-dessus de deux unités de tout-venant.",
+    "bricks": "Deux blocs de pierre taillée au-dessus de deux pavés.",
+    "pack": "Du fil dans les deux coins supérieurs et du cuir sur le reste du pourtour. Laissez le centre vide."
+  },
+  "trip": {
+    "signs": "Aux carrefours, les panneaux indiquent les destinations et les distances en blocs. Les voies locales desservent les villages et les grandes routes relient les carrefours.",
+    "style": "Les routes contournent les lacs et montent en lacets. Repérez les rondins des marais, les ornières de grès du désert et les poteaux dans la neige.",
+    "stops": "Un puits peut marquer un carrefour. Sur les longs trajets, cherchez une auberge avec écurie ou un pont de bois ou de pierre au passage étroit d’une rivière.",
+    "speed": "À pied ou à cheval, les routes générées donnent par défaut 15 % de vitesse en plus. Les rues des villages, les chemins damés à la main et les routes antérieures à 0.4.0 sont exclus.",
+    "legacy": "Avec la version 0.6.1, le réseau complet commence à Minecraft 1.18.2. Sur 1.12.2 et 1.16.5, quatre axes principaux desservent les villages par des chemins courts.",
+    "config": "Pour garder uniquement les dames, réglez roads=false avant de créer le monde. Utilisez roadSpeedBonus=0 pour désactiver le bonus de vitesse."
+  },
+  "setup": {
+    "choose": "Vérifiez la version du jeu et le chargeur. Sauvegardez votre monde avant la mise à jour.",
+    "install": "Déposez le JAR dans le dossier mods du profil, retirez les anciennes copies du mod et lancez ce profil.",
+    "fabric": "Sous Fabric à partir de 1.16.5, ajoutez la version correspondante de Fabric API.",
+    "save": "Vous pouvez construire immédiatement. Les routes automatiques apparaissent uniquement dans les nouveaux tronçons de la Surface. Aventurez-vous au-delà des zones déjà visitées.",
+    "server": "Installez la même version sur le serveur et sur chaque client. Legacy Fabric 1.12.2 ne contient pas les dames.",
+    "help": "En cas de problème au lancement, vérifiez les dépendances. Joignez la version du jeu, le chargeur et le journal de démarrage au rapport."
+  },
+  "compat": {
+    "places": "Les villages de Towns and Towers et les tavernes de Dungeons and Taverns peuvent être reliés s’ils apparaissent assez près du réseau.",
+    "biomes": "Avec Terralith et Biomes O’ Plenty, le revêtement varie selon le biome. Les routes suivent le relief de Tectonic.",
+    "tfc": "TerraFirmaCraft n’a pas de villages classiques. Cherchez les routes entre les carrefours et les structures d’autres mods.",
+    "via": "Via Romana permet le voyage rapide sur les chemins damés. Son ancienne version Forge 1.19.2 reconnaît surtout les grands axes pavés.",
+    "packs": "Vous pouvez inclure le mod dans un modpack. Si votre version le permet, utilisez ces étiquettes de structures pour les colonies, sites et ruines.",
+    "server": "Les dames respectent les droits de construction. Les opérateurs peuvent les suspendre avec /fourwinds rammers off. Le journal indique qui a posé chaque tronçon."
+  },
+  "preview": {
+    "status": "En développement pour 0.7.0. L’éditeur est absent de 0.6.1. Les deux éditions 1.12.2 conservent l’ancien système.",
+    "route": "Appuyez sur R puis 1, 2 ou 3 pour choisir un type de voie. Cliquez sur deux points distants de 24 à 3 200 blocs sur terre, dans un village ou sur une route. L’éditeur cherchera un itinéraire.",
+    "remove": "Appuyez sur X et sélectionnez la voie à supprimer. Ctrl+Z annule, Ctrl+Y rétablit.",
+    "spawn": "Appuyez sur P puis cliquez sur la terre ferme pour déplacer le point d’apparition. La touche Début recentre la carte.",
+    "export": "Ctrl+S enregistre un fichier .roadplan. Copiez-le dans le même dossier du serveur. Gardez la même graine, le même préréglage et les mêmes mods pour le nouveau monde.",
+    "maps": "Le marchand ambulant et les cartographes de niveau apprenti ou supérieur peuvent vendre des cartes routières locales couvrant même les zones inexplorées.",
+    "signs": "Placez une pancarte au-dessus d’un bâton. Renommez le panneau sur une enclume et utilisez-le en vous accroupissant sur un bloc chez vous. Posez-le à un carrefour pour indiquer le retour."
+  },
+  "misc": {
+    "see": "En savoir plus",
+    "seed": "Graine du monde",
+    "disclosure": "Développé avec l’aide de l’IA. Images et vidéo capturées dans Minecraft.",
+    "dev": "En développement",
+    "copied": "Copié",
+    "newfaq": "Faut-il installer le mod sur le serveur ?",
+    "oldfaq": "Le mod fonctionne-t-il dans un monde existant ?",
+    "toolsfaq": "Peut-on désactiver la génération des routes ?",
+    "release": "Version actuelle"
+  }
+}

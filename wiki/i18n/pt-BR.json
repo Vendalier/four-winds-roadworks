@@ -1,0 +1,119 @@
+{
+  "nav": {
+    "home": "Início",
+    "tools": "Soquetes",
+    "roads": "Estradas",
+    "mods": "Compatibilidade",
+    "editor": "Editor de estradas",
+    "install": "Instalação"
+  },
+  "ui": {
+    "get": "Baixar",
+    "watch": "Ver no jogo",
+    "language": "Idioma",
+    "search": "Buscar no guia",
+    "empty": "Nenhum resultado. Tente menos palavras.",
+    "close": "Fechar",
+    "gallery": "Galeria",
+    "menu": "Menu",
+    "guide": "Guia do jogador",
+    "issue": "Relatar um erro"
+  },
+  "field": {
+    "tool": "Ferramenta",
+    "surface": "Piso",
+    "length": "Comprimento",
+    "width": "Largura",
+    "material": "Material",
+    "blocks": "blocos",
+    "recipe": "Receitas",
+    "version": "Versão do jogo",
+    "loader": "Carregador",
+    "estimate": "Consumo estimado"
+  },
+  "title": {
+    "home": "Mod de Minecraft para construir estradas e ligar vilas",
+    "tools": "Construa estradas enquanto anda",
+    "roads": "Estradas entre vilas no Minecraft",
+    "mods": "Modpacks e compatibilidade",
+    "editor": "Trace estradas no mapa",
+    "install": "Baixar e instalar Four Winds Roadworks"
+  },
+  "lead": {
+    "home": "Abra estradas enquanto anda no Minecraft. Siga as placas de uma vila a outra, atravesse pontes de pedra e pare nas estalagens pelo caminho.",
+    "tools": "O soquete cobre a largura inteira da estrada de uma vez. Ligue a base à vila ou calce a rua principal com paralelepípedos.",
+    "roads": "O Four Winds liga vilas e cruzamentos à medida que o mundo é gerado. Trilhas levam a templos, postos de saqueadores e cabanas de bruxa.",
+    "mods": "Quais estruturas ganham acesso, como o bioma afeta o piso e como gerenciar obras no servidor.",
+    "editor": "Veja o relevo perto do ponto de nascimento, trace um caminho até sua futura base e remova rotas antes de criar o mundo.",
+    "install": "Escolha sua versão do Minecraft Java Edition e o carregador de mods. Os links baixam o JAR oficial do GitHub."
+  },
+  "shot": {
+    "cairn": "Pilha de pedras na savana",
+    "bridge": "Ponte de pedra sobre o rio",
+    "gate": "Estrada na entrada da vila",
+    "inn": "Estalagem ao entardecer",
+    "walk": "Soquete de ferro calçando uma estrada no campo",
+    "surfaces": "Da esquerda para a direita, tijolos de pedra, paralelepípedos, cascalho e terra",
+    "map": "Mapa de estradas de um mundo salvo",
+    "plan": "Editor de estradas antes da criação do mundo"
+  },
+  "build": {
+    "use": "Leve material no inventário. Clique com o botão direito com o soquete na mão, faça o trajeto e clique de novo para parar. A estrada acompanha as curvas.",
+    "upgrade": "Quer alargar a trilha da fazenda? Passe por ela com um soquete de ferro e paralelepípedos. Dá para melhorar caminhos feitos com soquetes de nível inferior.",
+    "terrain": "Por padrão, o soquete acompanha o relevo e preserva plantações, caminhos das vilas e estradas geradas. Os de ferro e diamante também funcionam em rocha natural.",
+    "repair": "Use o material original na bigorna para consertar a ferramenta. Ela aceita Inquebrável e Remendo.",
+    "cost": "No modo sobrevivência, o padrão é um item por bloco. A conta considera um trecho reto. Curvas e desníveis podem mudar o total.",
+    "pack": "A mochila de calceteiro comporta nove pilhas. O soquete gasta primeiro o material solto."
+  },
+  "craft": {
+    "tool": "Ponha um graveto no centro e outro abaixo. Acima e dos dois lados do centro, use troncos, pedregulhos, barras de ferro ou diamantes.",
+    "roadbed": "Combine terra, areia e cascalho.",
+    "setts": "Dois pedregulhos sobre duas unidades de saibro.",
+    "bricks": "Dois tijolos de pedra sobre dois paralelepípedos.",
+    "pack": "Linha nos dois cantos superiores e couro nos outros seis espaços da borda. Deixe o meio vazio."
+  },
+  "trip": {
+    "signs": "As placas mostram destinos e distâncias em blocos. Caminhos locais chegam às vilas e estradas largas ligam cruzamentos distantes.",
+    "style": "As estradas contornam lagos e sobem ladeiras em zigue-zague. Procure troncos nos brejos, sulcos de arenito no deserto e estacas na neve.",
+    "stops": "Pode haver um poço no cruzamento, uma estalagem com estábulo em viagens longas ou uma ponte de madeira ou pedra na parte estreita do rio.",
+    "speed": "A pé ou a cavalo você ganha 15% de velocidade nas estradas geradas por padrão. O bônus não vale nas ruas das vilas, nas vias feitas com soquetes ou nas rotas anteriores à 0.4.0.",
+    "legacy": "Na 0.6.1 a rede completa requer Minecraft 1.18.2 ou superior. Na 1.12.2 e na 1.16.5 há quatro vias principais com acessos curtos às vilas.",
+    "config": "Para usar só os soquetes, defina roads=false antes de criar o mundo. Use roadSpeedBonus=0 para tirar o bônus."
+  },
+  "setup": {
+    "choose": "Confira a versão e o carregador. Faça backup do mundo antes de atualizar.",
+    "install": "Coloque o JAR na pasta mods do perfil, remova cópias antigas do mod e inicie o perfil correspondente.",
+    "fabric": "Com Fabric a partir da 1.16.5, instale também a versão correspondente da Fabric API.",
+    "save": "Já dá para construir. As estradas automáticas só aparecem em novos chunks da Superfície. Explore além das áreas que já visitou.",
+    "server": "Use a mesma versão no servidor e em cada cliente. Legacy Fabric 1.12.2 não inclui soquetes.",
+    "help": "Se o jogo não abrir, confira as dependências. Envie a versão do jogo, o carregador e o log de inicialização ao relatar o erro."
+  },
+  "compat": {
+    "places": "As estradas podem alcançar vilas de Towns and Towers e tavernas de Dungeons and Taverns que surjam perto da rede.",
+    "biomes": "Com Terralith e Biomes O’ Plenty o piso acompanha o bioma. As estradas seguem o relevo de Tectonic.",
+    "tfc": "TerraFirmaCraft não tem as vilas do jogo base. Procure caminhos entre cruzamentos e estruturas de outros mods.",
+    "via": "Via Romana permite viagem rápida pelas estradas feitas com soquetes. A versão antiga para Forge 1.19.2 reconhece principalmente vias principais pavimentadas.",
+    "packs": "Você pode incluir o mod em modpacks. Em versões compatíveis, use as tags de estrutura abaixo para povoados, pontos de interesse e ruínas.",
+    "server": "Os soquetes respeitam as permissões de construção. Operadores podem pausá-los com /fourwinds rammers off. O log indica quem fez cada trecho."
+  },
+  "preview": {
+    "status": "Em desenvolvimento para 0.7.0. A versão 0.6.1 não inclui o editor. As duas edições 1.12.2 mantêm o sistema anterior.",
+    "route": "Aperte R e escolha o tipo de estrada com 1, 2 ou 3. Clique em dois pontos em terra firme, vilas ou estradas, a uma distância de 24 a 3.200 blocos. O editor busca uma rota.",
+    "remove": "Aperte X e selecione uma estrada para apagar. Ctrl+Z desfaz e Ctrl+Y refaz.",
+    "spawn": "Aperte P e clique em terra para mudar o ponto de nascimento. A tecla Home centraliza o mapa nele.",
+    "export": "Ctrl+S salva um arquivo .roadplan. Copie para a mesma pasta do servidor. Use a mesma semente, a mesma configuração de geração e os mesmos mods ao criar o mundo.",
+    "maps": "O vendedor ambulante e cartógrafos de nível aprendiz ou superior podem vender mapas de estradas próximas, mesmo em áreas inexploradas.",
+    "signs": "Coloque uma placa sobre um graveto. Dê um nome na bigorna, agache e use em um bloco de casa. Instale a placa no cruzamento para indicar o caminho de volta."
+  },
+  "misc": {
+    "see": "Saiba mais",
+    "seed": "Semente do mundo",
+    "disclosure": "Desenvolvido com ajuda de IA. Imagens e vídeo capturados no Minecraft.",
+    "dev": "Em desenvolvimento",
+    "copied": "Copiado",
+    "newfaq": "Preciso instalar no servidor?",
+    "oldfaq": "Funciona num mundo existente?",
+    "toolsfaq": "Posso desligar a geração de estradas?",
+    "release": "Versão atual"
+  }
+}

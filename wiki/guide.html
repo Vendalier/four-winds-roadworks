@@ -1,0 +1,70 @@
+{% if p=='tools' %}
+<p>{{ t.build.use }}</p>
+{{ video() }}
+<h2>{{ t.field.material }}</h2>
+<ul class="matrix">
+{% for tool in tools %}
+<li><img src="{{ a }}{{ tool.id }}.png" alt=""><div><b>{{ tool.name }}</b><br>{{ tool.surface }}</div><img src="{{ a }}{{ tool.material }}.png" alt=""><span>{{ tool.supply }}</span></li>
+{% endfor %}
+</ul>
+<p>{{ t.build.upgrade }}</p>
+{{ photo('rammer-roads.jpg',t.shot.surfaces) }}
+<h2>{{ t.field.estimate }}</h2>
+<p>{{ t.build.cost }}</p>
+{{ calculator() }}
+<h2 id="recipes">{{ t.field.recipe }}</h2>
+<p>{{ t.craft.tool }}</p>
+<dl>
+{% for name,id in [('roadbed','roadbed'),('setts','setts'),('paving_bricks','bricks'),('paving_pack','pack')] %}
+<dt><img width="40" height="40" alt="" src="{{ a }}{{ name }}.png">{{ item(name) }}{% if id!='pack' %} × 4{% endif %}</dt>
+<dd>{{ t.craft[id] }}</dd>
+{% endfor %}
+</dl>
+<p>{{ t.build.pack }}</p><p>{{ t.build.repair }}</p><p>{{ t.build.terrain }}</p>
+{{ photo("rammer-slope.jpg",t.build.terrain) }}
+{% elif p=='roads' %}
+<p>{{ t.trip.signs }}</p>
+{{ photo("map-crossroads.png",t.shot.map) }}
+<h2>{{ t.shot.bridge }}</h2>
+<p>{{ t.trip.style }}</p><p>{{ t.trip.stops }}</p>
+{{ photo("bridge-arches.jpg",t.shot.bridge) }}
+<h2>Minecraft 1.21.1 · Fabric</h2>
+{{ seed() }}
+<dl><dt>{{ t.shot.bridge }}</dt><dd><code>X 30 · Y 71 · Z −1856</code></dd>
+<dt>{{ t.shot.inn }}</dt><dd><code>X 58 · Y 71.3 · Z −1843</code></dd></dl>
+<p>{{ t.trip.speed }}</p><p>{{ t.trip.legacy }}</p>
+<h2>{{ t.misc.toolsfaq }}</h2>
+<p>{{ t.trip.config }}</p>
+<code>config/fourwindsroadworks.properties</code>
+{% elif p=='editor' %}
+<code>previewNewWorlds=true</code>
+<p>{{ t.preview.route }}</p>
+{{ maps() }}
+<p>{{ t.preview.remove }}</p><p>{{ t.preview.spawn }}</p>
+<h2>.roadplan</h2><p>{{ t.preview.export }}</p>
+<code>config/fourwindsroadworks/plans/</code><br><code>server.properties → level-seed</code>
+<h2>{{ t.nav.roads }} · 0.7.0</h2>
+<p>{{ t.preview.maps }}</p><p>{{ t.preview.signs }}</p>
+{% elif p=='mods' %}
+<h2>{{ t.nav.roads }}</h2><p>{{ t.compat.places }}</p><p>{{ t.compat.biomes }}</p>
+<p>{{ t.compat.packs }}</p>
+<ul>{% for tag in ('destinations','landmarks','ruins') %}<li><code>fourwindsroadworks:{{ tag }}</code></li>{% endfor %}</ul>
+<h2>TerraFirmaCraft</h2><p>{{ t.compat.tfc }}</p><h2>Via Romana</h2><p>{{ t.compat.via }}</p>
+<h2>{{ t.misc.newfaq }}</h2><p>{{ t.setup.server }}</p><p>{{ t.compat.server }}</p>
+<code>logs/fourwinds-rammers.log</code>
+{% elif p=='install' %}
+<h2 id="download">{{ t.ui['get'] }} {{ v }}</h2>
+<p>{{ t.setup.choose }}</p>
+<div class="download">
+<label for="mc">{{ t.field.version }}</label>
+<select id="mc">{% for mc in versions %}<option value="{{ mc }}" {% if mc=='1.21.1' %}selected{% endif %}>Minecraft {{ mc }}</option>{% endfor %}</select>
+<b>{{ t.field.loader }}</b>
+{% for mc in versions %}<div class="options" data-mc="{{ mc }}"><span>Minecraft {{ mc }}</span>
+{% for loader,url in jars[mc].items() %}<a class="stone" href="{{ url }}" aria-label="{{ t.ui['get'] }} {{ loader }} {{ mc }}">{{ glyph('download') }}{{ loader }}</a>{% endfor %}</div>{% endfor %}
+</div>
+<p>{{ t.setup.install }}</p>
+<p>{{ t.setup.fabric }} <a href="https://www.curseforge.com/minecraft/mc-mods/fabric-api">Fabric API</a></p>
+<p><a href="{{ cf }}/files/all">CurseForge</a> · <a href="{{ repo }}/releases/tag/v{{ v }}">GitHub Releases</a> · <a href="{{ repo }}/blob/main/ports/README.md">{{ t.nav.mods }}</a></p>
+<h2>FAQ</h2>{{ questions() }}
+<p>{{ t.setup.help }} <a href="{{ repo }}/issues/new/choose">{{ t.ui.issue }}</a></p>
+{% endif %}
