@@ -40,7 +40,7 @@
     "install": "Descargar e instalar Four Winds Roadworks"
   },
   "lead": {
-    "home": "Construye caminos mientras caminas en Minecraft. Sigue las señales de una aldea a otra, cruza puentes de piedra y pasa la noche en una posada.",
+    "home": "Con un pisón puedes adoquinar una calle entera de una pasada. Four Winds genera caminos entre las aldeas de Minecraft, con puentes, señales y alguna que otra posada.",
     "tools": "Con el pisón pavimentas todo el ancho de una calle de una sola pasada. Une tu base con la aldea o adoquina la plaza.",
     "roads": "Al generarse el mundo, Four Winds conecta aldeas y cruces. Los senderos llevan a templos, puestos de saqueadores y cabañas de brujas.",
     "mods": "Cómo se conectan las estructuras, qué cambia según el bioma y cómo gestionar las obras en un servidor.",
@@ -115,5 +115,30 @@
     "oldfaq": "¿Funciona en un mundo existente?",
     "toolsfaq": "¿Puedo desactivar la generación de caminos?",
     "release": "Versión actual"
+  },
+  "story": {
+    "heading": "De sendero a calle empedrada",
+    "tools": "Con tres troncos y dos palos fabricas un pisón de madera. Te servirá para abrir un camino de tierra hasta la mina. Si acaban construyendo casas a los lados, vuelve a recorrerlo con un pisón de hierro y adoquines. El sendero de tres bloques se convierte en una calle de cinco.",
+    "toolsMore": "Cómo fabricar un pisón",
+    "roadsTitle": "De aldea en aldea",
+    "roads": "Las señales indican cuánto queda para llegar a la siguiente aldea. En los viajes largos puedes dar con una posada con establo. Si tomas el sendero que se interna en el pantano, quizá llegues a la cabaña de una bruja.",
+    "signpost": "Un cartógrafo y un caballo junto a la señal de un cruce",
+    "roadsMore": "Adónde lleva cada camino",
+    "editorTitle": "Un camino al futuro puerto",
+    "editor": "Antes de crear el mundo del servidor, puedes elegir una bahía en el mapa, trazar un camino desde la aldea más cercana y colocar el punto de aparición donde piensas construir el muelle.",
+    "editorMore": "Cómo usar el plano en un servidor",
+    "calculator": "Calcular materiales",
+    "how": "Tu primer camino",
+    "upgrade": "Cómo ensanchar un camino",
+    "care": "Reparación y encantamientos",
+    "bridge": "Puentes y posadas",
+    "bonus": "Velocidad a pie y a caballo",
+    "addRoad": "Añadir un camino",
+    "server": "Llevar el plano al servidor",
+    "dirt": "Tierra compactada",
+    "gravel": "Grava",
+    "stone": "Adoquines",
+    "bricks": "Ladrillos de piedra",
+    "swing": "La señal se balancea si la rozas con la cabeza."
   }
 }

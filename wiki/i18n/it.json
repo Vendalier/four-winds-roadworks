@@ -40,7 +40,7 @@
     "install": "Scarica e installa Four Winds Roadworks"
   },
   "lead": {
-    "home": "Costruisci strade mentre cammini in Minecraft. Segui i cartelli da un villaggio all’altro, attraversa ponti di pietra e fermati nelle locande lungo il percorso.",
+    "home": "Con una mazzaranga puoi lastricare una via in una sola passata. Four Winds genera anche strade tra i villaggi di Minecraft, con ponti, cartelli e qualche locanda.",
     "tools": "La mazzaranga copre l’intera larghezza in una passata. Collega la base al villaggio o lastrica il corso principale.",
     "roads": "Durante la generazione del mondo Four Winds collega i villaggi e gli incroci. I sentieri portano a templi, avamposti e capanne delle streghe.",
     "mods": "Quali strutture vengono collegate, come cambia il fondo tra i biomi e come gestire i lavori sul server.",
@@ -115,5 +115,30 @@
     "oldfaq": "Funziona in un mondo esistente?",
     "toolsfaq": "Posso disattivare la generazione delle strade?",
     "release": "Versione attuale"
+  },
+  "story": {
+    "heading": "Dal sentiero alla via lastricata",
+    "tools": "Con tre tronchi e due bastoni puoi costruire una mazzaranga di legno. È l’ideale per aprire una pista di terra fino alla miniera. Se lungo la pista spuntano le prime case, ripassa con la mazzaranga di ferro e i sampietrini. Il sentiero largo tre blocchi diventa una strada lastricata larga cinque.",
+    "toolsMore": "Come costruire una mazzaranga",
+    "roadsTitle": "Da un villaggio all’altro",
+    "roads": "I cartelli indicano quanto manca al prossimo villaggio. Lungo il tragitto potresti trovare una locanda con stalla. Il sentiero che si addentra nella palude, invece, potrebbe portarti fino alla capanna di una strega.",
+    "signpost": "Un cartografo e un cavallo vicino al cartello all’incrocio",
+    "roadsMore": "Dove portano le strade",
+    "editorTitle": "La strada per il futuro porto",
+    "editor": "Prima di creare il mondo del server, scegli sulla mappa una baia per il porto. Puoi collegarla al villaggio vicino e spostare il punto di generazione sulla riva, proprio dove sorgerà il molo.",
+    "editorMore": "Usare il progetto su un server",
+    "calculator": "Calcola i materiali",
+    "how": "La prima strada",
+    "upgrade": "Allargare un sentiero",
+    "care": "Riparazioni e incantesimi",
+    "bridge": "Ponti e locande",
+    "bonus": "Velocità a piedi e a cavallo",
+    "addRoad": "Aggiungere una strada",
+    "server": "Portare il progetto sul server",
+    "dirt": "Terra battuta",
+    "gravel": "Ghiaia",
+    "stone": "Sampietrini",
+    "bricks": "Mattoni di pietra",
+    "swing": "Se urti il cartello con la testa, lo vedrai oscillare."
   }
 }

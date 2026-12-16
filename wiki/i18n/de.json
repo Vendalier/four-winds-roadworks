@@ -40,7 +40,7 @@
     "install": "Four Winds Roadworks installieren"
   },
   "lead": {
-    "home": "Baue in Minecraft Straßen, indem du die Strecke abläufst. Zwischen Dörfern entstehen Straßen mit Brücken, Wegweisern und Gasthäusern.",
+    "home": "Mit einem Stampfer pflasterst du beim Gehen eine ganze Straße. Zwischen den Dörfern deiner Minecraft-Welt entstehen von selbst Wege mit Brücken, Wegweisern und Gasthäusern.",
     "tools": "Ein Stampfer verlegt den Belag über die ganze Breite. Lege einen Feldweg an oder pflastere eine fünf Blöcke breite Straße.",
     "roads": "Four Winds verbindet Dörfer und Kreuzungen in der Oberwelt. Schmale Pfade führen zu Tempeln, Außenposten und Hexenhütten.",
     "mods": "Welche Bauwerke einen Anschluss bekommen und wie Biome und Servereinstellungen den Straßenbau beeinflussen.",
@@ -115,5 +115,30 @@
     "oldfaq": "Kann ich meine Welt behalten?",
     "toolsfaq": "Wie schalte ich die Straßengenerierung aus?",
     "release": "Aktuelle Version"
+  },
+  "story": {
+    "heading": "Vom Trampelpfad zur Dorfstraße",
+    "tools": "Drei Stämme und zwei Stöcke reichen für einen Holzstampfer. Damit legst du einen Erdweg zur Mine an. Wenn am Weg die ersten Häuser stehen, geh mit einem Eisenstampfer und Pflastersteinen noch einmal darüber. Aus dem drei Blöcke breiten Pfad wird eine fünf Blöcke breite Pflasterstraße.",
+    "toolsMore": "Stampfer herstellen",
+    "roadsTitle": "Von Dorf zu Dorf",
+    "roads": "Am Wegweiser siehst du, wie weit es bis zum nächsten Dorf ist. Auf langen Strecken kannst du auf ein Gasthaus mit Stall stoßen. Und der schmale Pfad, der in den Sumpf abzweigt? Der führt vielleicht zu einer Hexenhütte.",
+    "signpost": "Ein Kartograf mit Pferd am Wegweiser",
+    "roadsMore": "Wohin die Wege führen",
+    "editorTitle": "Eine Straße zum künftigen Hafen",
+    "editor": "Noch bevor du die Welt für deinen Server erstellst, kannst du auf der Karte eine Bucht für den Hafen aussuchen. Verbinde das nächste Dorf mit dem Ufer und verschiebe den Startpunkt dorthin, wo später der erste Steg stehen soll.",
+    "editorMore": "Straßenplan auf den Server übertragen",
+    "calculator": "Material berechnen",
+    "how": "Den ersten Weg anlegen",
+    "upgrade": "Einen Weg verbreitern",
+    "care": "Reparatur und Verzauberungen",
+    "bridge": "Brücken und Gasthäuser",
+    "bonus": "Tempo zu Fuß und zu Pferd",
+    "addRoad": "Eine Straße hinzufügen",
+    "server": "Plan für den Server",
+    "dirt": "Gestampfte Erde",
+    "gravel": "Kies",
+    "stone": "Pflastersteine",
+    "bricks": "Steinziegel",
+    "swing": "Das Schild schwingt, wenn du mit dem Kopf dagegenstößt."
   }
 }

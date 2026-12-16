@@ -67,6 +67,16 @@ header{position:relative;z-index:2}
 .work,.spread,.faq,.guide{display:grid;align-items:center;gap:var(--xl);padding-block:var(--xxl);grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
 .work{padding-top:var(--xl);align-items:start;row-gap:var(--v)}
 .clip{grid-area:1/2/3/3;align-self:center}
+.work .benchText{align-self:end}
+.work{grid-template-rows:auto auto}
+.calc-link,.calc-link>span{display:flex;align-items:center;flex-wrap:wrap;gap:var(--x)}
+.calc-link{font-size:1rem;font-weight:800;gap:var(--u);width:fit-content}
+.calc-link img{image-rendering:pixelated}
+#supplies .bench+p{margin-top:var(--v);font-size:1rem}
+#supplies .readout{min-height:0}
+#supplies h2{margin-right:var(--l)}
+#supplies .rack{flex-wrap:wrap}
+.guide article .matrix{margin-top:var(--v)}
 video,.photo img{width:100%;border-radius:var(--w) var(--u) var(--w) var(--u)}
 video{display:block;aspect-ratio:16/9;object-fit:contain;background:var(--night)}
 .clip video{aspect-ratio:auto}
@@ -88,7 +98,7 @@ output b{font-size:1.38rem}
 .crossing{background:var(--mortar)}
 .crossing:before,.planning:before,.quarry:before,footer:before{content:"";bottom:100%;margin-bottom:-1px;background:inherit}
 .crossing .spread{grid-template-columns:1.22fr 1fr;padding-top:var(--xl)}
-.crossing .photo{grid-area:1/1}
+.crossing .junction{grid-area:1/1}
 .planning{background:var(--sand)}
 .status{display:block;margin-bottom:var(--w)}
 .planning .spread{padding-top:var(--xl)}
@@ -131,9 +141,14 @@ article h2{font-size:clamp(1.8rem,3vw,2.55rem);margin-block:var(--l) var(--u);sc
 article .photo,article video,article .bench,.download,.matrix{margin-block:var(--w)}
 .lead{font-size:1.35rem;font-weight:700;line-height:1.42}
 .advice{background:var(--sand);border-radius:var(--u);padding:var(--v)}
-.matrix{padding:0}
-.matrix li{display:grid;grid-template-columns:44px 1.8fr 32px 1fr;gap:var(--u);align-items:center;margin-bottom:var(--v)}
-.matrix img{width:100%}
+.jump{display:flex;flex-wrap:wrap;gap:var(--s) var(--v);margin-block:var(--v);font-size:1rem;font-weight:700}
+.jump a{min-height:28px}
+.matrix{border-collapse:collapse;width:100%;table-layout:fixed;font-size:1rem}
+.matrix th,.matrix td{text-align:left;padding:var(--m);vertical-align:middle;hyphens:auto}
+.matrix th{font-weight:800}
+.matrix thead{background:var(--shade);color:var(--milk)}
+.matrix tbody tr:nth-child(even){background:var(--mortar)}
+.matrix img{display:inline-block;vertical-align:middle;margin-right:var(--s)}
 dt{gap:var(--u)}
 dt+dd{margin-top:var(--s)}
 code{font:600 1em Ruda,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -179,8 +194,8 @@ dialog .languages{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--u);
 }
 @media(max-width:880px){
  .work,.spread,.crossing .spread,.guide,.faq{grid-template-columns:minmax(0,1fr);gap:var(--w);padding-block:var(--l) var(--xxl)}
- .clip,.crossing .photo{grid-area:auto}
- .crossing .photo{transform:none}
+ .clip,.crossing .junction{grid-area:auto}
+ .crossing .junction{transform:none}
  .crossing .spread,.planning .spread{padding-top:var(--l)}
  .faq h2{margin:0;font-size:2.25rem}
  .sky h1{font-size:clamp(4.25rem,12vw,6rem)}
@@ -214,7 +229,8 @@ dialog .languages{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--u);
  .album img{height:auto}
  .contacts b{width:100%}
  .tile{width:min(21%,72px);height:64px;padding:var(--s)}
- .matrix li{grid-template-columns:32px 1.25fr 24px 1fr;gap:var(--s);font-size:1rem}
+ .matrix th,.matrix td{padding:var(--s) var(--x);font-size:.93rem}
+ .matrix img{display:block;margin-bottom:var(--x)}
  .pane,.download{padding:var(--v)}
  .count{gap:var(--m)}
  .count label{flex-basis:38%}
@@ -241,8 +257,3 @@ dialog .languages{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--u);
 .pavement{height:44px;bottom:-1px}
 :root{--focus:#07a9cb}
 :focus-visible{outline-color:var(--focus)}
-@supports(animation-timeline:view()){
- @media(min-width:881px) and (prefers-reduced-motion:no-preference){
- .clip{position:sticky;top:var(--v)}
- }
-}

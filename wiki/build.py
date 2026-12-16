@@ -29,8 +29,8 @@ PAGES = {"home": "", "tools": "rammers/", "roads": "roads/", "mods": "compatibil
 SHOTS = {"bridge":"bridge-arches.jpg", "cairn":"cairn.jpg", "gate":"village-gate.jpg", "inn":"inn-dusk-b.jpg"}
 PHOTOS = {"home":"bridge-arches.jpg","tools":"rammer-highway.jpg","roads":"bridge-arches.jpg",
           "mods":"forest-road.jpg","editor":"map-network.jpg","install":"village-gate.jpg"}
-TOOLS = [("wooden","track","roadbed",3), ("stone","lane","roadbed",4),
-         ("iron","road","setts",5), ("diamond","highway","paving_bricks",5)]
+TOOLS = [("wooden","dirt","roadbed",3), ("stone","gravel","roadbed",4),
+         ("iron","stone","setts",5), ("diamond","bricks","paving_bricks",5)]
 LOADERS = {"neoforge":"NeoForge","forge":"Forge","fabric":"Fabric","legacy-fabric":"Legacy Fabric"}
 
 def read(path):
@@ -55,7 +55,7 @@ def main():
     assets = out/"assets"
     assets.mkdir(parents=True,exist_ok=True)
     shutil.copytree(HERE/"assets",assets,dirs_exist_ok=True)
-    for name in set(SHOTS.values()) | set(PHOTOS.values()) | {"rammer-roads.jpg","map-crossroads.png","rammer-slope.jpg"}:
+    for name in set(SHOTS.values()) | set(PHOTOS.values()) | {"rammer-roads.jpg","map-crossroads.png","rammer-slope.jpg","crossroads.jpg"}:
         if not (HERE/"assets"/name).is_file():
             shutil.copyfile(ROOT/"docs/gallery"/name, assets/name)
     for item in ("wooden_rammer","stone_rammer","iron_rammer","diamond_rammer","roadbed","setts","paving_bricks","paving_pack"):
@@ -83,8 +83,9 @@ def main():
         strings=read(GAME/f"lang/{game_id}.json")
         def item(name):
             return strings["item.fourwindsroadworks."+name]
-        tools=[dict(id=tool+"_rammer",name=item(tool+"_rammer"),surface=item("rammer."+grade),
-                    supply=item(supply),width=width,material=supply) for tool,grade,supply,width in TOOLS]
+        tools=[dict(id=tool+"_rammer",name=item(tool+"_rammer"),finish=t["story"][finish],
+                    surface=t["story"][finish]+" · "+str(width)+" "+t["field"]["blocks"],
+                    supply=item(supply),width=width,material=supply) for tool,finish,supply,width in TOOLS]
         search=[]
         for page in PAGES:
             path=route(lang,page)
@@ -123,6 +124,8 @@ def main():
                   base=base, shots=SHOTS, hero=PHOTOS[page], tools=tools, item=item, jars=jars,
                   versions=versions, v=version, repo=PROJECT, cf=CURSE, gameid=game_id))
             main_content=BeautifulSoup((out/path/"index.html").read_text("utf-8"),"html.parser").main
+            for overlay in main_content.select("dialog"):
+                overlay.decompose()
             label=t["title"][page] if page!="editor" else t["nav"]["editor"]+" · "+t["misc"]["dev"]
             search.append([label,canonical,main_content.get_text(" ",strip=True)])
         write(assets/f"search-{lang}.js","window.roadIndex = "+json.dumps(search,ensure_ascii=False)+";")

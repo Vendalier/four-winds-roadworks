@@ -42,7 +42,7 @@
 <button class="tile" aria-pressed="{{ 'true' if loop.index==3 else 'false' }}" title="{{ tool.name }}" aria-label="{{ tool.name }}"><img width="50" height="50" src="{{ a }}{{ tool.id }}.png" alt=""></button>
 {% endfor %}
 </div>
-<div class="readout" aria-live="polite"><strong>{{ tools[2].name }}</strong><span>{{ tools[2].surface }}</span></div>
+<div class="readout" aria-live="polite"><strong>{{ tools[2].name }}</strong> <span>{{ tools[2].surface }}</span></div>
 <div class="count">
 <label>{{ t.field.length }} ({{ t.field.blocks }})<input id="length" min="1" max="100000" type="number" inputmode="numeric" value="100"></label>
 <div>{{ t.field.estimate }}<output for="length"><img width="30" height="30" alt="" src="{{ a }}setts.png"><b>500</b> <span>{{ tools[2].supply }}</span></output></div>
@@ -94,16 +94,30 @@
 </section>
 <section id="tools" class="workshop">
 <div class="shell work">
-<div class="benchText"><h2>{{ t.title.tools }}</h2><p>{{ t.lead.tools }}</p><p>{{ t.build.use }}</p></div>
-<figure class="clip">{{ video() }}<figcaption>{{ t.shot.walk }}</figcaption></figure>
-<div>{{ calculator() }}<a class="more" href="{{ links.tools }}#recipes">{{ t.field.recipe }}</a></div>
+<div class="benchText">
+<h2>{{ t.story.heading }}</h2><p>{{ t.story.tools }}</p>
+<a class="more" href="{{ links.tools }}">{{ t.story.toolsMore }}</a>
+</div>
+<figure class="clip">{{ video() }}</figure>
+<div class="tool-links">
+<a class="calc-link" href="{{ links.tools }}#materials" data-dialog="supplies">
+<span>{% for tool in tools %}<img width="48" height="48" src="{{ a }}{{ tool.id }}.png" alt="">{% endfor %}</span>
+{{ t.story.calculator }}
+</a>
+<dialog id="supplies" aria-label="{{ t.story.calculator }}">
+<div class="pane"><button class="close" aria-label="{{ t.ui.close }}">{{ glyph('close') }}</button>
+<h2>{{ t.story.calculator }}</h2>{{ calculator() }}
+<p>{{ t.build.cost }}</p>
+<a class="more" href="{{ links.tools }}#recipes">{{ t.field.recipe }}</a>
+</div></dialog>
+</div>
 </div></section>
 <section class="crossing">
-<div class="shell spread"><div><h2>{{ t.title.roads }}</h2><p>{{ t.lead.roads }}</p><p>{{ t.trip.signs }}</p><p>{{ t.trip.stops }}</p><a class="more" href="{{ links.roads }}">{{ t.nav.roads }}</a></div>
-{{ photo("map-crossroads.png",t.shot.map) }}</div>
+<div class="shell spread"><div><h2>{{ t.story.roadsTitle }}</h2><p>{{ t.story.roads }}</p><a class="more" href="{{ links.roads }}">{{ t.story.roadsMore }}</a></div>
+<figure class="junction">{{ photo("crossroads.jpg",t.story.signpost) }}<figcaption>{{ t.story.swing }} <small>(1.16.5+)</small></figcaption></figure></div>
 </section>
 <section class="planning">
-<div class="shell spread"><div><strong class="status">{{ t.misc.dev }} · 0.7.0</strong><h2>{{ t.title.editor }}</h2><p>{{ t.lead.editor }}</p><a class="more" href="{{ links.editor }}">{{ t.nav.editor }}</a></div>
+<div class="shell spread"><div><strong class="status">{{ t.misc.dev }} · 0.7.0</strong><h2>{{ t.story.editorTitle }}</h2><p>{{ t.story.editor }}</p><a class="more" href="{{ links.editor }}">{{ t.story.editorMore }}</a></div>
 {{ maps() }}</div></section>
 <section class="quarry" id="gallery">
 <div class="shell"><div class="caption"><h2>{{ t.ui.gallery }}</h2>{{ seed() }}</div>

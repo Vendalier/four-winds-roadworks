@@ -40,7 +40,7 @@
     "install": "Baixar e instalar Four Winds Roadworks"
   },
   "lead": {
-    "home": "Abra estradas enquanto anda no Minecraft. Siga as placas de uma vila a outra, atravesse pontes de pedra e pare nas estalagens pelo caminho.",
+    "home": "Com um soquete na mão, dá para calçar uma rua inteira de uma só vez. O Four Winds também gera estradas entre as vilas do Minecraft, com pontes, placas e algumas estalagens pelo caminho.",
     "tools": "O soquete cobre a largura inteira da estrada de uma vez. Ligue a base à vila ou calce a rua principal com paralelepípedos.",
     "roads": "O Four Winds liga vilas e cruzamentos à medida que o mundo é gerado. Trilhas levam a templos, postos de saqueadores e cabanas de bruxa.",
     "mods": "Quais estruturas ganham acesso, como o bioma afeta o piso e como gerenciar obras no servidor.",
@@ -115,5 +115,30 @@
     "oldfaq": "Funciona num mundo existente?",
     "toolsfaq": "Posso desligar a geração de estradas?",
     "release": "Versão atual"
+  },
+  "story": {
+    "heading": "Da trilha de terra à rua calçada",
+    "tools": "Três troncos e dois gravetos bastam para fazer um soquete de madeira. Com ele você abre uma trilha até a mina. Se começarem a surgir casas dos dois lados, passe por ali de novo com o soquete de ferro e alguns paralelepípedos. A trilha de três blocos vira uma rua calçada de cinco blocos de largura.",
+    "toolsMore": "Como fazer um soquete",
+    "roadsTitle": "De vila em vila",
+    "roads": "A placa na saída da vila mostra a distância até a próxima. Nas estradas longas você pode encontrar uma estalagem com estábulo. Já a trilha que entra no pântano talvez leve direto à cabana de uma bruxa.",
+    "signpost": "Um cartógrafo e um cavalo ao lado da placa no cruzamento",
+    "roadsMore": "Aonde levam as estradas",
+    "editorTitle": "O caminho até o futuro porto",
+    "editor": "Antes de criar o mundo do servidor, escolha uma baía no mapa. Dá para ligar a vila mais próxima à praia e mudar o ponto de nascimento para o lugar onde você vai construir o cais.",
+    "editorMore": "Como usar o plano no servidor",
+    "calculator": "Calcular materiais",
+    "how": "Sua primeira estrada",
+    "upgrade": "Como alargar a trilha",
+    "care": "Consertos e encantamentos",
+    "bridge": "Pontes e estalagens",
+    "bonus": "Velocidade a pé e a cavalo",
+    "addRoad": "Adicionar uma estrada",
+    "server": "Levar o plano ao servidor",
+    "dirt": "Terra batida",
+    "gravel": "Cascalho",
+    "stone": "Paralelepípedos",
+    "bricks": "Tijolos de pedra",
+    "swing": "A placa balança se você esbarrar nela com a cabeça."
   }
 }

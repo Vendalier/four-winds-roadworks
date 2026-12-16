@@ -43,6 +43,18 @@ for lang in LANG:
         assert ("noindex" in doc.select_one("meta[name=robots]")["content"]) == (page == "editor")
         if page != "editor":
             visible.add(url)
+        copy = read(HERE / "i18n" / f"{lang}.json")
+        if page == "home":
+            assert doc.select_one(".benchText p").get_text(strip=True) == copy["story"]["tools"]
+            assert doc.select_one(".crossing p").get_text(strip=True) == copy["story"]["roads"]
+            assert doc.select_one(".planning p").get_text(strip=True) == copy["story"]["editor"]
+            assert copy["build"]["use"] not in doc.main.get_text(" ",strip=True)
+            assert doc.select_one(".calc-link")["href"] == base + route(lang,"tools") + "#materials"
+            assert len(doc.select("#supplies .tile")) == 4
+        if page == "tools":
+            assert len(doc.select(".matrix tbody tr")) == 4
+            assert copy["build"]["use"] in doc.article.get_text(" ",strip=True)
+            assert doc.select_one(".jump a[href='#recipes']") and doc.select_one(".jump a[href='#materials']")
         if page == "install":
             assert {a["href"] for a in doc.select(".options a")} == files
         if page == "editor":

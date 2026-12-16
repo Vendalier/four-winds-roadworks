@@ -40,7 +40,7 @@
     "install": "Télécharger et installer Four Winds Roadworks"
   },
   "lead": {
-    "home": "Construisez des routes en marchant dans Minecraft. Suivez les panneaux de village en village, traversez les rivières sur des ponts de pierre et faites halte à l’auberge.",
+    "home": "Avec une dame, vous pouvez paver toute une rue en un seul passage. Four Winds génère aussi des routes entre les villages de Minecraft, avec des ponts, des panneaux et quelques auberges.",
     "tools": "La dame pose toute la largeur du chemin en un passage. Reliez votre base au village ou pavez la rue principale.",
     "roads": "Four Winds relie villages et carrefours à la génération du monde. Des sentiers mènent aux temples, aux avant-postes et aux cabanes de sorcière.",
     "mods": "Quelles structures sont desservies, comment le biome influe sur la chaussée et comment gérer les travaux sur un serveur.",
@@ -115,5 +115,30 @@
     "oldfaq": "Le mod fonctionne-t-il dans un monde existant ?",
     "toolsfaq": "Peut-on désactiver la génération des routes ?",
     "release": "Version actuelle"
+  },
+  "story": {
+    "heading": "Du chemin de terre à la rue pavée",
+    "tools": "Trois bûches et deux bâtons suffisent pour fabriquer une dame en bois et tracer un chemin vers la mine. Si des maisons finissent par le border, repassez avec une dame en fer et des pavés. Le chemin de trois blocs de large devient une rue pavée de cinq blocs.",
+    "toolsMore": "Fabriquer une dame",
+    "roadsTitle": "D’un village à l’autre",
+    "roads": "Le panneau au carrefour indique la distance jusqu’au prochain village. Sur les longs trajets, vous trouverez parfois une auberge avec une écurie. Quant au petit sentier qui s’enfonce dans le marais, il mène peut-être à la cabane d’une sorcière.",
+    "signpost": "Un cartographe et un cheval près du panneau au carrefour",
+    "roadsMore": "Où mènent les chemins",
+    "editorTitle": "La route du futur port",
+    "editor": "Avant de créer le monde de votre serveur, repérez une baie sur la carte. Vous pouvez déjà la relier au village voisin et déplacer le point d’apparition sur la rive, à l’emplacement des futurs quais.",
+    "editorMore": "Utiliser un plan sur un serveur",
+    "calculator": "Calculer les matériaux",
+    "how": "Tracer son premier chemin",
+    "upgrade": "Élargir un chemin",
+    "care": "Réparations et enchantements",
+    "bridge": "Ponts et auberges",
+    "bonus": "Vitesse à pied et à cheval",
+    "addRoad": "Ajouter une route",
+    "server": "Transférer le plan sur un serveur",
+    "dirt": "Terre battue",
+    "gravel": "Gravier",
+    "stone": "Pavés",
+    "bricks": "Pierre taillée",
+    "swing": "Le panneau se balance si vous le heurtez de la tête."
   }
 }

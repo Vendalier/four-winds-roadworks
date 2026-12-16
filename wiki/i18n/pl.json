@@ -40,7 +40,7 @@
     "install": "Pobierz i zainstaluj Four Winds Roadworks"
   },
   "lead": {
-    "home": "Buduj drogi, idąc przez świat Minecrafta. Podążaj za drogowskazami od wioski do wioski, przekraczaj rzeki po kamiennych mostach i odpoczywaj w zajazdach.",
+    "home": "Z ubijakiem w ręku wybrukujesz całą ulicę za jednym przejściem. Four Winds wytycza też drogi między wioskami w Minecrafcie, stawia mosty, drogowskazy i przydrożne zajazdy.",
     "tools": "Ubijak układa całą szerokość drogi za jednym przejściem. Połącz bazę z wioską albo wybrukuj główną ulicę.",
     "roads": "Podczas generowania świata Four Winds łączy wioski i skrzyżowania. Ścieżki prowadzą do świątyń, posterunków i chat wiedźm.",
     "mods": "Które budowle zyskują dojazd, jak biom wpływa na nawierzchnię i jak zarządzać budową na serwerze.",
@@ -115,5 +115,30 @@
     "oldfaq": "Czy mod działa w istniejącym świecie?",
     "toolsfaq": "Czy mogę wyłączyć generowanie dróg?",
     "release": "Aktualna wersja"
+  },
+  "story": {
+    "heading": "Od ścieżki po brukowaną ulicę",
+    "tools": "Z trzech kłód i dwóch patyków zrobisz drewniany ubijak. Przyda się do wytyczenia polnej ścieżki do kopalni. Gdy wzdłuż niej staną domy, przejdź nią jeszcze raz z żelaznym ubijakiem i kostką brukową. Ścieżka o szerokości trzech bloków zamieni się w brukowaną ulicę szeroką na pięć.",
+    "toolsMore": "Jak zrobić ubijak",
+    "roadsTitle": "Od wioski do wioski",
+    "roads": "Drogowskazy podają odległość do następnej wioski. Na długim trakcie możesz trafić na zajazd ze stajnią. A wąska ścieżka, która odbija w stronę bagien, może zaprowadzić cię prosto do chaty wiedźmy.",
+    "signpost": "Kartograf i koń przy drogowskazie na rozstaju dróg",
+    "roadsMore": "Dokąd prowadzą drogi",
+    "editorTitle": "Droga do przyszłego portu",
+    "editor": "Jeszcze przed utworzeniem świata na serwerze możesz wybrać na mapie zatokę, połączyć brzeg z pobliską wioską i przenieść punkt odrodzenia tam, gdzie zamierzasz zbudować nabrzeże.",
+    "editorMore": "Jak użyć planu na serwerze",
+    "calculator": "Oblicz zużycie materiałów",
+    "how": "Pierwsza droga",
+    "upgrade": "Poszerzanie ścieżki",
+    "care": "Naprawy i zaklęcia",
+    "bridge": "Mosty i zajazdy",
+    "bonus": "Prędkość pieszo i konno",
+    "addRoad": "Dodawanie drogi",
+    "server": "Przenoszenie planu na serwer",
+    "dirt": "Ubita ziemia",
+    "gravel": "Żwir",
+    "stone": "Kostka brukowa",
+    "bricks": "Kamienne cegły",
+    "swing": "Tabliczka kołysze się, gdy uderzysz w nią głową."
   }
 }

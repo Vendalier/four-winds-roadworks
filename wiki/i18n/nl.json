@@ -40,7 +40,7 @@
     "install": "Four Winds Roadworks downloaden en installeren"
   },
   "lead": {
-    "home": "Leg al lopend wegen aan in Minecraft. Volg de wegwijzers van dorp naar dorp, steek rivieren over via stenen bruggen en rust uit bij een herberg.",
+    "home": "Met een stamper leg je al lopend een hele straat aan. Four Winds verbindt de dorpen in Minecraft met wegen, bruggen, wegwijzers en af en toe een herberg.",
     "tools": "Een stamper legt in één keer de hele breedte van de weg aan. Verbind je basis met het dorp of bestraat de hoofdstraat.",
     "roads": "Four Winds verbindt dorpen en kruispunten bij het genereren van de wereld. Paden leiden naar tempels, buitenposten en heksenhutten.",
     "mods": "Welke bouwwerken een weg krijgen, hoe biomen het wegdek bepalen en hoe je de aanleg op een server beheert.",
@@ -115,5 +115,30 @@
     "oldfaq": "Werkt dit in een bestaande wereld?",
     "toolsfaq": "Kan ik automatische wegen uitzetten?",
     "release": "Huidige versie"
+  },
+  "story": {
+    "heading": "Van zandpad tot dorpsstraat",
+    "tools": "Van drie boomstammen en twee stokken maak je een houten stamper. Daarmee leg je een pad van aangestampte aarde naar de mijn. Komen er huizen langs te staan? Loop er dan nog eens over met een ijzeren stamper en kasseien. Het pad van drie blokken breed wordt een straat van vijf blokken breed.",
+    "toolsMore": "Een stamper maken",
+    "roadsTitle": "Van dorp naar dorp",
+    "roads": "De wegwijzer vertelt je hoe ver het nog is naar het volgende dorp. Op lange ritten kom je soms langs een herberg met een stal. Het smalle pad dat het moeras in loopt, kan zomaar bij een heksenhut uitkomen.",
+    "signpost": "Een cartograaf en een paard bij de wegwijzer",
+    "roadsMore": "Waar de wegen naartoe leiden",
+    "editorTitle": "De weg naar de toekomstige haven",
+    "editor": "Kies op de kaart een baai voor je haven. Al voordat je de serverwereld aanmaakt, kun je een weg vanaf het buurdorp naar de kust trekken en het startpunt naar de toekomstige kade verplaatsen.",
+    "editorMore": "Een plan op de server gebruiken",
+    "calculator": "Materiaal berekenen",
+    "how": "Je eerste pad",
+    "upgrade": "Een pad verbreden",
+    "care": "Reparaties en betoveringen",
+    "bridge": "Bruggen en herbergen",
+    "bonus": "Snelheid te voet en te paard",
+    "addRoad": "Een weg toevoegen",
+    "server": "Het plan naar de server kopiëren",
+    "dirt": "Aangestampte aarde",
+    "gravel": "Grind",
+    "stone": "Kasseien",
+    "bricks": "Steenbakstenen",
+    "swing": "Het bordje zwaait als je er met je hoofd tegen stoot."
   }
 }

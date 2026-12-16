@@ -40,7 +40,7 @@
     "install": "Four Winds Roadworks indirme ve kurulum"
   },
   "lead": {
-    "home": "Minecraft’ta yürürken yol döşe. Tabelaları izleyerek köyden köye git, taş köprülerden geç ve yol üstündeki hanlarda mola ver.",
+    "home": "Elinde bir tokmakla tek geçişte bütün bir sokağı döşeyebilirsin. Four Winds ayrıca Minecraft köylerini birbirine bağlayan yollar, köprüler, yol tabelaları ve hanlar oluşturur.",
     "tools": "Tokmak tek geçişte yolun tüm genişliğini kaplar. Üssünü köye bağla veya ana caddeye parke taşı döşe.",
     "roads": "Dünya oluşurken Four Winds köyleri ve kavşakları birbirine bağlar. Patikalar tapınaklara, karakollara ve cadı kulübelerine çıkar.",
     "mods": "Hangi yapılara yol gider, biyom kaplamayı nasıl etkiler ve sunucuda yol yapımı nasıl yönetilir?",
@@ -115,5 +115,30 @@
     "oldfaq": "Mevcut dünyada çalışır mı?",
     "toolsfaq": "Otomatik yolları kapatabilir miyim?",
     "release": "Güncel sürüm"
+  },
+  "story": {
+    "heading": "Toprak patikadan taş sokağa",
+    "tools": "Üç kütükle iki çubuktan ahşap tokmak yapabilirsin. Madene kadar bir patika açmak için yeterli. Yolun kenarına evler dikilince demir tokmak ve parke taşlarıyla aynı yerden bir daha geç. Üç blok genişliğindeki patika beş blok genişliğinde taş döşeli bir sokağa dönüşür.",
+    "toolsMore": "Tokmak yapımı",
+    "roadsTitle": "Köyden köye",
+    "roads": "Tabelalar bir sonraki köyün ne kadar uzakta olduğunu gösterir. Uzun bir yolculukta ahırlı bir hana rastlayabilirsin. Bataklığa doğru ayrılan dar patika ise seni bir cadı kulübesine götürebilir.",
+    "signpost": "Kavşaktaki tabelanın yanında bir haritacı ve at",
+    "roadsMore": "Yollar nereye çıkar?",
+    "editorTitle": "Gelecekteki limanın yolu",
+    "editor": "Sunucu dünyasını oluşturmadan önce haritada liman için bir koy seçebilirsin. Yakındaki köyü kıyıya bağla ve doğma noktasını iskeleyi kuracağın yere taşı.",
+    "editorMore": "Planı sunucuda kullanma",
+    "calculator": "Malzeme hesabı",
+    "how": "İlk yolunu döşe",
+    "upgrade": "Yolu genişletme",
+    "care": "Onarım ve büyüler",
+    "bridge": "Köprüler ve hanlar",
+    "bonus": "Yaya ve atlı hızı",
+    "addRoad": "Yol ekleme",
+    "server": "Planı sunucuya aktarma",
+    "dirt": "Sıkıştırılmış toprak",
+    "gravel": "Çakıl",
+    "stone": "Parke taşı",
+    "bricks": "Taş tuğla",
+    "swing": "Başınla çarparsan tabela sallanır."
   }
 }
