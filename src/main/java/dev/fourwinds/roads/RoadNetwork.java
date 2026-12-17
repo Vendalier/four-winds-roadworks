@@ -524,16 +524,18 @@ final class RoadNetwork {
         for (Hub q:places.hubs(p.center(),maxLink)) {
             // Every direction: roads to places far apart can still be led together by the ground.
             if (q.key()==p.key() || q.key()==other.key()) continue;
-            Hub[] pair;
+            // Rank first. Asking whether a lesser road is wanted can plan a whole rescue route
+            // at its far end, even though this road could never fork off it.
+            boolean reverse=q.settlement() && q.key()<p.key();
+            Hub first=reverse?q:p,second=reverse?p:q;
+            if (!greaterLink(first,second,a,b)) continue;
             if (q.settlement()) {
                 if (!wanted(p,q)) continue;
-                pair=p.key()<q.key()?new Hub[]{p,q}:new Hub[]{q,p};
             } else {
                 Hub home=distance2(p,q)<=(long)trackLink*trackLink?nearestSettlement(q):null;
                 if (home==null || home.key()!=p.key()) continue;
-                pair=new Hub[]{p,q};
             }
-            if (greaterLink(pair[0],pair[1],a,b)) out.add(pair);
+            out.add(new Hub[]{first,second});
         }
         out.sort((x,y)->greaterLink(x[0],x[1],y[0],y[1])?-1:greaterLink(y[0],y[1],x[0],x[1])?1:0);
         return out;

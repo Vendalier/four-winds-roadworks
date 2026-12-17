@@ -50,6 +50,28 @@ With release `0.3.0`, the loader displays `0.3.0+mc1.20.1` on Minecraft 1.20.1. 
 3. Go through [the checks before a release](#checks-before-a-release) with those JARs. Publish nothing until every build passes.
 4. Create a draft GitHub release for the tested commit, attach those files and review the list against the loader table. When publishing on CurseForge, upload each JAR separately for its own Minecraft version and loader. Fabric API is required on Fabric 1.16.5 and later. TerraFirmaCraft is optional on the builds listed in the table. On 1.18.2 and later, list as optional dependencies the structure and biome mods whose places or biomes the roads use, under each mod's project for that loader. The [project description](docs/curseforge.md), [512-pixel cover](art/four-winds-preview.png) and [gallery](docs/gallery) are ready to use on the project page.
 
+## Quick checks during development
+
+For a change to road generation, start with the affected builds. For example, this checks both 1.16.5 loaders at once:
+
+```
+python tools/check_servers.py --servers path/to/servers --new build/distributions/v<version> --work path/to/quick --only 1.16.5 --jdk 8=... --quick --jobs 2 --resume
+```
+
+Each server starts once. It runs the rammer checks and loads two strips of 96 chunks in the same world. On the test seed the short walk starts at a road crossing. Minecraft 1.12.2 only checks startup. Use `--strips` for a longer walk. Each concurrent JVM may use up to 4 GiB of heap. The report updates as profiles finish.
+
+To compare builds over the full 1,920 chunks during development, use the following command. Repeat it after an edit or interruption.
+
+```
+python tools/check_servers.py --servers path/to/servers --new build/distributions/v<version> --base path/to/v<last> --work path/to/comparison --only 1.16.5 --jdk 8=... --rammers --walk --resume
+```
+
+- `--resume` saves each completed stage with its log. Keep the same work directory. A changed JAR reruns the stages that use it. Changes to the server, seed, JDK, checker or walk parameters invalidate the affected measurements. A missing or edited log forces a rerun. The report labels reused timings. A walk over 15% slower than the last release still gets a fresh pair of runs.
+- To run the candidate every time and share only the comparison worlds' measurements across work directories, use `--cache-controls path/to/cache` with a fresh work directory instead.
+- To measure a release, use the command below with a fresh directory. Keep servers sequential for comparable timings. Once each server has stopped, the checker can read the saved chunks using up to four worker processes. It checks every chunk in the walk.
+
+Run `python tools/test_check_servers.py` to test the checker itself without starting Minecraft.
+
 ## Checks before a release
 
 Every published update, a patch included, goes through all of these checks, on every build in the [loader table](ports/README.md), one build after another. A change that looks like it touches one version can still break another, since most of the code is shared.

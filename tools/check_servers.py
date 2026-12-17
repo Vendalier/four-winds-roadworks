@@ -1,14 +1,22 @@
-"""Run every built JAR on a real server of its loader and Minecraft version, one build after another.
+"""Run every built JAR on a real server of its loader and Minecraft version, one build at a time by default.
 
 Each build is set against the last release and against the same server without Roadworks:
 
 - with --rammers, the rammer check runs on the server and must print PASSED (1.16.5 and later);
 - with --walk, a new world is made on a fixed seed without the mod, with the last release and with the new build.
-  The script times the spawn area, then loads 20 strips of 8 by 12 chunks one after another eastward from the
+  The script records server readiness and the spawn timer where available, then loads 20 strips of 8 by 12 chunks one after another eastward from the
   spawn, as a player walking that way would. Each strip is timed until all its chunks are loaded. After each run
   it reads the saved world (road blocks and the mod's signposts in finished chunks) and the server log;
 - the classes in each new JAR are compared with the last release, so a build whose code should not have changed
   (a frozen version) shows it.
+
+For a development check use --quick --only fabric-1.16.5 fabric-1.18.2 --jobs 2. Each selected candidate
+starts once and runs the rammers and a short walk in the same disposable world. Use --walk --rammers with
+one job and fresh controls for release timings. Parallel checks share CPU and memory (up to 4 GiB per server).
+With --cache-controls DIR, matching bare and previous-release measurements can be reused between builds.
+The candidate always runs unless you explicitly resume. For development, pass --resume from the first
+invocation to save each successful phase under --work. Repeat the same command after an interruption or edit.
+Only exact matches with intact logs are reused. A slow walk still triggers a fresh pair.
 
 A server folder is a clean server for one build, named server-<loader>-<minecraft>, or
 server-<loader>-tfc-<minecraft> with TerraFirmaCraft and its world type. Loaders are fabric, forge, neo and
@@ -24,8 +32,11 @@ command that loads chunks without a player, so its builds are checked on the spa
 Python 3.11+ and nbtlib.
 """
 import argparse
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+import hashlib
 import io
 import json
+import multiprocessing
 import os
 import re
 import shutil
@@ -150,10 +161,11 @@ class Rcon:
             if time.time() > deadline:
                 raise RuntimeError('the server was not ready in time')
             try:
-                self.sock = socket.create_connection(('127.0.0.1', port), timeout=900)
+                self.sock = socket.create_connection(('127.0.0.1', port), timeout=0.25)
+                self.sock.settimeout(900)
                 break
             except OSError:
-                time.sleep(0.5)
+                time.sleep(0.1)
         self.send(3, password)
 
     def send(self, kind, body):
@@ -179,17 +191,46 @@ class StartFailed(RuntimeError):
     pass
 
 
+def column_check(cx, z0):
+    """A block equals itself only if Minecraft can read it. Check 12 chunks in one short RCON packet.
+
+    Works before 'execute if loaded' was added. Unlike 'setblock ... air', this never edits terrain.
+    """
+    tests = []
+    for cz in range(z0, z0 + 12):
+        pos = f'{cx * 16 + 8} 0 {cz * 16 + 8}'
+        tests.append(f'if blocks {pos} {pos} {pos} all')
+    return 'execute ' + ' '.join(tests)
+
+
+def wait_for_strip(console, cx0, z0, deadline, number):
+    for cx in range(cx0, cx0 + 8):
+        command = column_check(cx, z0)
+        while True:
+            answer = console.run(command).strip()
+            if answer.startswith('Test passed'):
+                break
+            # Older servers return an empty string when an intermediate condition cannot run.
+            if answer and 'not loaded' not in answer:
+                raise RuntimeError(f'strip {number}: unexpected chunk check response {answer[:150]!r}')
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f'strip {number} was not loaded after 900 s')
+            time.sleep(0.1)
+
+
 def run_twice(row, source, work, loader, mc, mod, java, log, **options):
     """Some loaders now and then fail while writing their first config (Forge 1.18.2 does): one more try."""
     try:
         return run_server(source, prepare(source, work), loader, mc, mod, java, log, **options)
     except StartFailed as error:
+        row['launches'] = row.get('launches', 1) + 1
         first = next((line for line in log.read_text(encoding='utf8', errors='replace').splitlines() if 'Exception' in line), str(error))
         row['warn'].append(f'{log.stem}: the server failed to start once ({first.strip()[:160]})')
         return run_server(source, prepare(source, work), loader, mc, mod, java, log, **options)
 
 
-def run_server(source, srv, loader, mc, mod, java, log, extra_args=(), walk=False, strips=STRIPS, timeout=1800):
+def run_server(source, srv, loader, mc, mod, java, log, extra_args=(), walk=False, strips=STRIPS, timeout=1800,
+               first_strip=0, scan_pool=None):
     """Starts the server with the mod (or none), walks if asked, stops it. Returns what was measured."""
     if mod:
         shutil.copy2(mod, srv / 'mods' / mod.name)
@@ -213,7 +254,7 @@ def run_server(source, srv, loader, mc, mod, java, log, extra_args=(), walk=Fals
         try:
             if not walk:   # the rammer check stops the server itself
                 proc.wait(timeout=timeout)
-                if 'Done (' not in log.read_text(encoding='utf8', errors='replace'):
+                if proc.returncode or 'Done (' not in log.read_text(encoding='utf8', errors='replace'):
                     raise StartFailed(f'the server stopped with code {proc.returncode} before it was ready')
                 result['seconds'] = round(time.time() - start, 1)
                 return result
@@ -221,6 +262,11 @@ def run_server(source, srv, loader, mc, mod, java, log, extra_args=(), walk=Fals
             console.run('save-all flush')
             done = re.search(r'Done \(([\d.,]+)s\)', log.read_text(encoding='utf8', errors='replace'))
             result['spawn'] = float(done.group(1).replace(',', '.')) if done else None
+            result['done_s'] = result['spawn']  # 'spawn' is the historical name for the whole server timer
+            region = re.search(r'Time elapsed: (\d+) ms', log.read_text(encoding='utf8', errors='replace'))
+            if region and done:
+                result['region_s'] = int(region[1]) / 1000
+                result['outside_region_s'] = round(result['done_s'] - result['region_s'], 3)
             data = nbtlib.load(srv / 'world' / 'level.dat')['Data']
             if 'SpawnX' in data:
                 sx, sz = int(data['SpawnX']), int(data['SpawnZ'])
@@ -230,35 +276,29 @@ def run_server(source, srv, loader, mc, mod, java, log, extra_args=(), walk=Fals
             if mc != '1.12.2':
                 x0, z0 = (sx >> 4) + 13, (sz >> 4) - 6   # past the spawn chunks and their border
                 for n in range(strips):
-                    cx0 = x0 + 8 * n
-                    began = time.time()
+                    cx0 = x0 + 8 * (first_strip + n)
+                    began = time.monotonic()
                     console.run(f'forceload add {cx0 * 16} {z0 * 16} {cx0 * 16 + 127} {z0 * 16 + 191}')
-                    left = [(cx, cz) for cx in range(cx0, cx0 + 8) for cz in range(z0, z0 + 12)]
-                    walked.update(left)
-                    while left:
-                        cx, cz = left[0]
-                        answer = console.run(f'setblock {cx * 16 + 8} 255 {cz * 16 + 8} minecraft:air')
-                        if 'not loaded' in answer:
-                            if proc.poll() is not None:
-                                raise RuntimeError(f'the server stopped with code {proc.returncode} during the walk')
-                            if time.time() - began > 900:
-                                raise RuntimeError(f'strip {n + 1} was not loaded after 900 s')
-                            time.sleep(0.1)
-                        else:
-                            left.pop(0)
-                    result['strips'].append(round(time.time() - began, 2))
+                    wait_for_strip(console, cx0, z0, began + 900, n + 1)
+                    walked.update((cx, cz) for cx in range(cx0, cx0 + 8) for cz in range(z0, z0 + 12))
+                    result['strips'].append(round(time.monotonic() - began, 2))
                     console.run('forceload remove all')
                 result['walk'] = round(sum(result['strips']), 1)
             try:
                 console.run('stop')
             except (OSError, RuntimeError):
                 pass
+            console.sock.close()
             proc.wait(timeout=300)
         finally:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
-    result.update(scan(srv / 'world', walked))
+    if proc.returncode:
+        raise RuntimeError(f'server exited with code {proc.returncode}, see {log.name}')
+    started = time.monotonic()
+    result.update(scan(srv / 'world', walked, scan_pool))
+    result['scan_s'] = round(time.monotonic() - started, 2)
     return result
 
 
@@ -269,14 +309,37 @@ def region_files(world):
     return sorted(regions.glob('*.mca'))
 
 
-def scan(world, walked):
+def scan(world, walked, pool=None):
     """Finished chunks, road blocks and the mod's signposts in a saved world. Only the walked chunks count when there
     are any: the chunks round them are finished or not depending on timing."""
+    regions = region_files(world)
+    if not pool or len(walked) < 384:
+        return scan_regions(regions, walked)
+    # Index requested chunks by region. Each process reads its own sectors after the server exits.
+    groups = {}
+    for cx, cz in walked:
+        groups.setdefault((cx // 32, cz // 32), set()).add((cx, cz))
+    pending = []
+    for region in regions:
+        _, rx, rz, _ = region.name.split('.')
+        points = sorted(groups.get((int(rx), int(rz)), ()))
+        for i in range(0, len(points), 96):
+            pending.append(pool.submit(scan_regions, [region], set(points[i:i + 96])))
+    parts = [job.result() for job in pending]
+    return {key: sum(p[key] for p in parts) for key in ('chunks', 'roads', 'signs')}
+
+
+def scan_regions(regions, walked):
     chunks = roads = signs = 0
-    for region in region_files(world):
+    for region in regions:
+        # Only the walked chunks count. Skip the rest before decompressing and decoding NBT.
+        _, rx, rz, _ = region.name.split('.')
+        x0, z0 = int(rx) * 32, int(rz) * 32
         with region.open('rb') as stream:
             table = stream.read(4096)
             for start in range(0, len(table), 4):
+                if walked and (x0 + start // 4 % 32, z0 + start // 128) not in walked:
+                    continue
                 sector = int.from_bytes(table[start:start + 3], 'big')
                 if not sector:
                     continue
@@ -291,7 +354,7 @@ def scan(world, walked):
                         continue
                 elif not level.get('TerrainPopulated'):   # 1.12.2
                     continue
-                if walked and (int(level['xPos']), int(level['zPos'])) not in walked:
+                if walked and (int(level['xPos']), int(level['zPos'])) != (x0 + start // 4 % 32, z0 + start // 128):
                     continue
                 chunks += 1
                 for entity in level.get('block_entities', level.get('TileEntities', [])):
@@ -357,86 +420,261 @@ def main():
     parser.add_argument('--work', required=True, help='folder for server copies, logs and the report')
     parser.add_argument('--jdk', action='append', default=[], help='MAJOR=JAVA_HOME, for 8, 17, 21 and 25')
     parser.add_argument('--only', nargs='*', help='only servers whose folder name holds one of these, such as 1.16.5 or neo-tfc')
-    parser.add_argument('--strips', type=int, default=STRIPS, help='strips to walk (default 20; fewer only to try the script)')
+    parser.add_argument('--strips', type=int, help='96-chunk strips to walk (default 20, or 2 with --quick)')
+    parser.add_argument('--quick', action='store_true', help='check the candidate alone, one start per profile')
+    parser.add_argument('--jobs', type=int, default=1, help='concurrent profiles, default 1 for stable timing')
+    parser.add_argument('--resume', action='store_true', help='save and reuse successful stages in this --work directory')
+    parser.add_argument('--cache-controls', type=Path, help='reuse matching bare and baseline runs for --walk')
     parser.add_argument('--rammers', action='store_true', help='run the rammer check')
     parser.add_argument('--walk', action='store_true', help='time a walk without the mod, with the last release and with the new build')
     args = parser.parse_args()
+    if args.quick and (args.walk or args.cache_controls):
+        parser.error('--quick runs only the candidate, use --walk separately for comparisons')
+    if args.jobs < 1 or (args.strips is not None and args.strips < 1):
+        parser.error('--jobs and --strips must be positive')
+    if args.strips is None:
+        args.strips = 2 if args.quick else STRIPS
+    if args.cache_controls and not args.walk:
+        parser.error('--cache-controls requires --walk')
     sys.stdout.reconfigure(errors='replace', line_buffering=True)
     jdks = {int(k): v for k, v in (item.split('=', 1) for item in args.jdk)}
     work = Path(args.work)
     (work / 'logs').mkdir(parents=True, exist_ok=True)
     results = work / 'results.jsonl'
-    rows, failed = [], False
-    for source, loader, tfc, mc in servers(args.servers, args.only):
-        name = source.name[len('server-'):]
-        new, base = jar(args.new, mc, loader), jar(args.base, mc, loader)
-        row = {'server': name, 'jar': new.name if new else None, 'fail': [], 'warn': []}
-        if new is None:
+    selected = [(case, mod) for case in servers(args.servers, args.only)
+                if (mod := jar(args.new, case[3], case[1])) is not None]
+    if not selected:
+        parser.error('no matching servers and candidate JARs')
+    if args.cache_controls and not args.resume and any((work / ('srv-' + case[0].name[7:])).exists() for case, _ in selected):
+        parser.error('choose a fresh --work directory when using cached controls')
+    rows = []
+    start = time.monotonic()
+    workers = min(4, max(1, (os.cpu_count() or 1) // args.jobs))
+    # The pool starts lazily, only for long walks. Never run another Java server to parallelise a scan.
+    with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context('spawn')) as pool, \
+            results.open('w' if args.resume else 'a', encoding='utf8') as out:
+        args.scan_pool = pool if workers > 1 else None
+        for row in completed_profiles(selected, args, jdks, work):
+            rows.append(row)
+            out.write(json.dumps(row, ensure_ascii=False) + '\n')
+            out.flush()
+            report(work / 'report.md', rows)
+            print(f'[{len(rows)}/{len(selected)}] {row["server"]} {row["verdict"]} ({time.monotonic() - start:.1f}s total)',
+                  *row['fail'], *row['warn'], sep='\n   ', flush=True)
+    sys.exit(1 if any(row['fail'] for row in rows) else 0)
+
+
+def completed_profiles(selected, args, jdks, work):
+    if args.jobs == 1:
+        for case, mod in selected:
+            yield check_profile(case, mod, args, jdks, work)
+        return
+    pool = ThreadPoolExecutor(max_workers=args.jobs)
+    try:
+        pending = [pool.submit(check_profile, case, mod, args, jdks, work) for case, mod in selected]
+        for task in as_completed(pending):
+            yield task.result()
+    finally:
+        pool.shutdown(cancel_futures=True)
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def control_key(source, java, args):
+    # Controls depend on the checker, server, loader, local dependencies and JVM, never on the candidate.
+    key = hashlib.sha256()
+
+    def add(value):
+        key.update(str(value).encode('utf8') + b'\0')
+
+    for value in (SEED, args.strips, args.jobs, java, digest(Path(java)), digest(Path(__file__)),
+                  digest(Path(__file__).with_name('saved_world.py')), os.cpu_count(), nbtlib.__version__):
+        add(value)
+    jdk = Path(java).parent.parent
+    for path in (jdk / 'release', jdk / 'bin/server/jvm.dll', jdk / 'lib/server/libjvm.so',
+                 jdk / 'lib/server/libjvm.dylib', jdk / 'jre/bin/server/jvm.dll'):
+        if path.is_file():
+            add(digest(path))
+    for var in ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS'):
+        add(os.environ.get(var))
+    for entry in sorted(source.iterdir()):
+        if entry.name in ('world', 'logs', 'crash-reports', 'config') or entry.name.startswith('qa-'):
             continue
-        print(f'== {name}: {new.name}', flush=True)
+        for path in sorted(entry.rglob('*')) if entry.is_dir() else [entry]:
+            if path.is_file():
+                add(path.relative_to(source))
+                add(digest(path))
+    return key.hexdigest()
+
+
+def complete(m, mc, strips):
+    return bool(m.get('done_s')) and (m['chunks'] > 0 if mc == '1.12.2' else m['chunks'] == strips * 96)
+
+
+def check_chunks(row, m, mc, strips, label):
+    if not complete(m, mc, strips):
+        row['fail'].append(f'{label}: missing Done timer or incomplete world ({m["chunks"]} chunks)')
+
+
+def check_errors(row, fresh):
+    ours = [line for line in fresh if re.search(r'fourwinds|four winds|roadworks', line, re.I)]
+    if ours:
+        row['fail'].append(f'{len(ours)} mod error lines: ' + ours[0])
+    elif fresh:
+        row['warn'].append(f'{len(fresh)} other error lines: ' + fresh[0])
+
+
+def save_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f'.{os.getpid()}.tmp')
+    tmp.write_text(json.dumps(value, default=sorted), encoding='utf8')
+    tmp.replace(path)
+
+
+def stage_key(inputs, mod, options):
+    identity = (mod.name, digest(mod)) if mod else None
+    return hashlib.sha256(json.dumps([inputs, identity, options], sort_keys=True).encode()).hexdigest()
+
+
+def restore_stage(log, key):
+    try:
+        state = json.loads(log.with_suffix('.json').read_text(encoding='utf8'))
+        if state['key'] == key and state['log'] == digest(log):
+            result = state['result']
+            if state['checksum'] == hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest():
+                return result
+    except (OSError, KeyError, ValueError, TypeError):
+        pass  # An interrupted write, edited log or missing checkpoint means running the stage again.
+    return None
+
+
+def check_profile(case, new, args, jdks, work):
+    source, loader, tfc, mc = case
+    name = source.name[len('server-'):]
+    base = jar(args.base, mc, loader)
+    row = {'server': name, 'jar': new.name if new else None, 'fail': [], 'warn': []}
+    row.update(quick=args.quick, jobs=args.jobs, strips=args.strips, launches=0, resumed=[])
+    start = time.monotonic()
+    print(f'== {name}: {new.name}\n', end='', flush=True)
+    java = java_for(mc, jdks)
+    resume = getattr(args, 'resume', False)
+
+    def stage(mod, log, *, retry=False, **options):
+        # The file name separates rammers, quick, controls and candidate. Keep every completed
+        # stage independently so interruption during a slow world never loses the earlier ones.
+        key = stage_key(inputs, mod, options) if resume and not retry else None
+        label = log.stem[len(name) + 1:]
+        if key:
+            saved = restore_stage(log, key)
+            if saved is not None:
+                row['resumed'].append(label)
+                print(f'   {name} {label}: resumed', flush=True)
+                return saved
+            log.with_suffix('.json').unlink(missing_ok=True)
+        folder = work / 'runs' / inputs[:16] if resume else work
+        before = len(row['warn'])
+        started = time.monotonic()
+        row['launches'] += 1
+        result = run_twice(row, source, folder, loader, mc, mod, java, log,
+                           scan_pool=getattr(args, 'scan_pool', None), **options)
+        result['elapsed_s'] = round(time.monotonic() - started, 2)
+        if key and len(row['warn']) == before:
+            if options.get('walk') and not complete(result, mc, args.strips):
+                return result
+            if options.get('extra_args') and 'Rammer check: PASSED' not in log.read_text(encoding='utf8', errors='replace'):
+                return result
+            if mod == new and any(re.search(r'fourwinds|four winds|roadworks', line, re.I) for line in problems(log)):
+                return result
+            checksum = hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest()
+            save_json(log.with_suffix('.json'), dict(key=key, log=digest(log), result=result, checksum=checksum))
+        return result
+
+    try:
+        inputs = control_key(source, java, args) if resume or args.cache_controls else None
         row['classes'] = compare_classes(new, base)
-        java = java_for(mc, jdks)
-        try:
-            if args.rammers and mc != '1.12.2':
-                log = work / 'logs' / f'{name}-rammers.log'
-                at = ['-Dfourwinds.rammerCheck.at=448,112'] if mc.startswith('26') else []
-                run_twice(row, source, work, loader, mc, new, java, log,
-                          extra_args=['-Dfourwinds.rammerCheck=true', '-Dfourwinds.rammerCheck.exit=true', *at])
+        if args.quick or (args.rammers and mc != '1.12.2'):
+            log = work / 'logs' / (name + ('-quick.log' if args.quick else '-rammers.log'))
+            flags = []
+            if mc != '1.12.2':
+                flags.append('-Dfourwinds.rammerCheck=true')
+                if not args.quick:
+                    flags.append('-Dfourwinds.rammerCheck.exit=true')
+                if mc.startswith('26'):
+                    flags.append('-Dfourwinds.rammerCheck.at=448,112')
+            # On the test seed the first two strips east of the 1.16.5 spawn are empty.
+            # Strip 7 crosses a road with two signs. Later worlds have a crossing on strip 1.
+            first = (7 if mc == '1.16.5' else 1) if args.quick and args.strips < STRIPS else 0
+            measured = stage(new, log, extra_args=flags, walk=args.quick, strips=args.strips, first_strip=first)
+            if flags:
                 text = log.read_text(encoding='utf8', errors='replace')
                 row['rammers'] = 'PASSED' if 'Rammer check: PASSED' in text else 'FAILED'
                 if row['rammers'] != 'PASSED':
                     row['fail'].append('rammer check did not pass, see ' + log.name)
-            if args.walk:
-                runs = {}
-                order = [('bare', None), ('base', base), ('new', new)] if base else [('bare', None), ('new', new)]
-                for rnd in (1, 2):
-                    for label, mod in order if rnd == 1 else [o for o in order if o[0] != 'bare'][::-1]:
-                        log = work / 'logs' / f'{name}-{label}-{rnd}.log'
-                        measured = run_twice(row, source, work, loader, mc, mod, java, log, walk=True, strips=args.strips)
+            if args.quick:
+                row['new'] = measured
+                if mc != '1.12.2':
+                    measured['first_strip'] = first
+                    if not measured['roads'] and not measured['signs']:
+                        row['warn'].append('no roads or signposts on the short walk')
+                check_chunks(row, measured, mc, args.strips, 'new')
+                check_errors(row, sorted(problems(log)))
+        if args.walk:
+            runs = {}
+            cache = inputs if args.cache_controls else None
+            order = [('bare', None), ('base', base), ('new', new)] if base else [('bare', None), ('new', new)]
+            for rnd in (1, 2):
+                for label, mod in order if rnd == 1 else [o for o in order if o[0] != 'bare'][::-1]:
+                    log = work / 'logs' / f'{name}-{label}-{rnd}.log'
+                    saved = None
+                    if cache and rnd == 1 and label != 'new':
+                        ident = digest(mod) if mod else 'bare'
+                        saved = args.cache_controls / name / f'{cache}-{ident}.json'
+                    if saved and saved.is_file():
+                        measured = json.loads(saved.read_text(encoding='utf8'))
+                        measured['cached'] = True
+                        measured['problems'] = set(measured['problems'])
+                    else:
+                        measured = stage(mod, log, retry=rnd == 2, walk=True, strips=args.strips)
                         measured['problems'] = problems(log)
-                        print(f'   {label}: spawn {measured.get("spawn")} s, walk {measured.get("walk")} s, '
-                              f'slowest strip {max(measured["strips"], default=None)} s, {measured["chunks"]} chunks, '
-                              f'{measured["roads"]} road blocks, {measured["signs"]} signposts', flush=True)
-                        runs.setdefault(label, []).append(measured)
-                    if rnd == 1 and not (base and mc != '1.12.2' and runs['new'][0]['walk'] > SLOWER * runs['base'][0]['walk']):
-                        break
-                best = {label: min(found, key=lambda m: m.get('walk') or m.get('spawn') or 0) for label, found in runs.items()}
-                for label, m in best.items():
-                    row[label] = {k: v for k, v in m.items() if k != 'problems'}
-                quiet = set().union(*(m['problems'] for m in runs['bare']))
-                if base:
-                    quiet |= set().union(*(m['problems'] for m in runs['base']))
-                fresh = sorted(set().union(*(m['problems'] for m in runs['new'])) - quiet)
-                ours = [line for line in fresh if re.search(r'fourwinds|four winds|roadworks', line, re.I)]
-                if ours:
-                    row['fail'].append(f'{len(ours)} new error lines from the mod: ' + ours[0])
-                elif fresh:
-                    row['warn'].append(f'{len(fresh)} new error lines: ' + fresh[0])
-                n, b = best['new'], best.get('base')
-                if b and n.get('walk') and b.get('walk') and n['walk'] > SLOWER * b['walk']:
-                    row['warn'].append(f'walk {n["walk"]} s against {b["walk"]} s for the last release')
-                if mc != '1.12.2' and n['roads'] <= best['bare']['roads'] and n['signs'] == 0:
-                    row['warn'].append('no roads or signposts on the walk')
-                if b and b['roads'] and abs(n['roads'] - b['roads']) > 0.05 * b['roads']:
-                    row['warn'].append(f'{n["roads"]} road blocks against {b["roads"]} for the last release')
-        except Exception as error:   # one broken server must not hide the others
-            row['fail'].append(f'{type(error).__name__}: {error}')
-        failed |= bool(row['fail'])
-        verdict = 'FAIL' if row['fail'] else 'WARN' if row['warn'] else 'OK'
-        row['verdict'] = verdict
-        print(f'   {verdict}', *row['fail'], *row['warn'], sep='\n   ', flush=True)
-        with results.open('a', encoding='utf8') as out:
-            out.write(json.dumps(row, ensure_ascii=False) + '\n')
-        rows.append(row)
-    report(work / 'report.md', rows)
-    sys.exit(1 if failed else 0)
+                        if saved and not row['warn'] and complete(measured, mc, args.strips):
+                            save_json(saved, measured)
+                    check_chunks(row, measured, mc, args.strips, label)
+                    status = 'cached' if measured.get('cached') else 'resumed' if f'{label}-{rnd}' in row['resumed'] else 'fresh'
+                    print(f'   {name} {label} ({status}): Done {measured.get("done_s")} s, walk {measured.get("walk")} s, '
+                          f'{measured["chunks"]} chunks, {measured["roads"]} road blocks, {measured["signs"]} signposts', flush=True)
+                    runs.setdefault(label, []).append(measured)
+                if rnd == 1 and not (base and mc != '1.12.2' and runs['new'][0]['walk'] > SLOWER * runs['base'][0]['walk']):
+                    break
+            best = {label: min(found, key=lambda m: (bool(m.get('cached')), m.get('walk') or m.get('spawn') or 0)) for label, found in runs.items()}
+            for label, m in best.items():
+                row[label] = {k: v for k, v in m.items() if k != 'problems'}
+            quiet = set().union(*(m['problems'] for m in runs['bare']))
+            if base:
+                quiet |= set().union(*(m['problems'] for m in runs['base']))
+            fresh = sorted(set().union(*(m['problems'] for m in runs['new'])) - quiet)
+            check_errors(row, fresh)
+            n, b = best['new'], best.get('base')
+            if b and n.get('walk') and b.get('walk') and n['walk'] > SLOWER * b['walk']:
+                row['warn'].append(f'walk {n["walk"]} s against {b["walk"]} s for the last release')
+            if mc != '1.12.2' and n['roads'] <= best['bare']['roads'] and n['signs'] == 0:
+                row['warn'].append('no roads or signposts on the walk')
+            if b and b['roads'] and abs(n['roads'] - b['roads']) > 0.05 * b['roads']:
+                row['warn'].append(f'{n["roads"]} road blocks against {b["roads"]} for the last release')
+    except Exception as error:   # one broken server must not hide the others
+        row['fail'].append(f'{type(error).__name__}: {error}')
+    row['verdict'] = 'FAIL' if row['fail'] else 'WARN' if row['warn'] else 'OK'
+    row['elapsed_s'] = round(time.monotonic() - start, 2)
+    return row
 
 
 def report(path, rows):
     def cell(row, label, key):
         value = row.get(label, {}).get(key)
         return '' if value is None else str(value)
-    lines = ['| Server | Verdict | Rammers | Spawn s (none / last / new) | Walk s (none / last / new) | Slowest strip s (last / new) '
+    lines = ['| Server | Verdict | Rammers | Server Done s (none / last / new) | Walk s (none / last / new) | Slowest strip s (last / new) '
              '| Road blocks (none / last / new) | Signposts (last / new) | Classes against the last release |',
              '| --- | --- | --- | --- | --- | --- | --- | --- | --- |']
     for row in rows:
@@ -447,6 +685,19 @@ def report(path, rows):
                      f"{cell(row, 'bare', 'roads')} / {cell(row, 'base', 'roads')} / {cell(row, 'new', 'roads')} | "
                      f"{cell(row, 'base', 'signs')} / {cell(row, 'new', 'signs')} | {row.get('classes', '')} |")
     notes = [f"- **{row['server']}**: " + '; '.join(row['fail'] + row['warn']) for row in rows if row['fail'] or row['warn']]
+    header = []
+    if rows and rows[0].get('quick'):
+        header.append(f"Quick check, candidate only. Rammers and {rows[0]['strips']} strips in one world. 1.12.2 checks spawn only.")
+    if rows and rows[0].get('jobs', 1) > 1:
+        header.append('Concurrent servers share CPU. Use a single job to benchmark.')
+    reused = [r['server'] + '/' + key for r in rows for key in ('bare', 'base') if r.get(key, {}).get('cached')]
+    if reused:
+        header.append('Cached controls: ' + ', '.join(reused))
+    resumed = [r['server'] + ' (' + ', '.join(r['resumed']) + ')' for r in rows if r.get('resumed')]
+    if resumed:
+        header.append('Resumed stages (previous timings): ' + ', '.join(resumed))
+    if header:
+        lines = header + [''] + lines
     path.write_text('\n'.join(lines + [''] + notes) + '\n', encoding='utf8')
 
 

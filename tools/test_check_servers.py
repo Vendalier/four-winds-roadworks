@@ -1,0 +1,228 @@
+"""Fast checks of the server runner, without starting Minecraft."""
+import io
+import json
+import struct
+import sys
+import tempfile
+import unittest
+import zipfile
+import zlib
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import check_servers as check
+
+
+class ServerChecks(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.source = self.root / 'server-fabric-1.16.5'
+        self.source.mkdir()
+        self.case = self.source, 'fabric', False, '1.16.5'
+        self.new = self.root / 'candidate.jar'
+        self.old = self.root / 'four-winds-roadworks-1.16.5-fabric-0.6.1.jar'
+        for f in self.new, self.old:
+            with zipfile.ZipFile(f, 'w') as archive:
+                archive.writestr('Mod.class', b'Mod')
+        self.args = SimpleNamespace(quick=False, walk=True, jobs=1, strips=2, rammers=False,
+                                    base=self.root, cache_controls=self.root / 'cache')
+        self.calls = []
+        self.slow = False
+
+    def launch(self, row, source, work, loader, mc, mod, java, log, **options):
+        self.calls.append((mod, options))
+        log.write_text('Rammer check: PASSED', encoding='utf8')
+        seconds = 3 if self.slow and mod == self.new else 1
+        strips = options['strips']
+        return dict(spawn=5, done_s=5, chunks=96 * strips, roads=500 if mod else 0, signs=2,
+                    walk=seconds, strips=[seconds / strips] * strips)
+
+    def profile(self, name):
+        work = self.root / name
+        (work / 'logs').mkdir(parents=True, exist_ok=True)
+        self.calls.clear()
+        with patch.object(check, 'run_twice', self.launch), patch.object(check, 'java_for', return_value=sys.executable):
+            return check.check_profile(self.case, self.new, self.args, {}, work)
+
+    def test_quick_runs_rammers_and_walk_once(self):
+        self.args.quick, self.args.walk, self.args.cache_controls = True, False, None
+        row = self.profile('quick')
+        self.assertEqual((row['verdict'], row['rammers']), ('OK', 'PASSED'))
+        (mod, options), = self.calls
+        self.assertEqual(mod, self.new)
+        self.assertTrue(options['walk'])
+        self.assertNotIn('-Dfourwinds.rammerCheck.exit=true', options['extra_args'])
+        self.assertEqual(options['first_strip'], 7)
+
+    def test_reuse_controls_only_while_inputs_match(self):
+        self.assertEqual(self.profile('first')['verdict'], 'OK')
+        self.assertEqual(len(self.calls), 3)
+        self.assertTrue(self.profile('repeat')['base']['cached'])
+        self.assertEqual([m for m, _ in self.calls], [self.new])
+        with zipfile.ZipFile(self.old, 'a') as archive:
+            archive.writestr('Changed.class', b'Changed')
+        self.profile('changed-jar')
+        self.assertEqual([m for m, _ in self.calls], [self.old, self.new])
+        (self.source / 'server.properties').write_text('level-type=flat', encoding='utf8')
+        self.profile('changed-world')
+        self.assertEqual(len(self.calls), 3)
+
+    def test_slow_walk_rechecks_the_baseline(self):
+        self.profile('first')
+        self.slow = True
+        row = self.profile('repeat')
+        self.assertEqual([m for m, _ in self.calls], [self.new, self.new, self.old])
+        self.assertFalse(row['base'].get('cached'))
+        self.assertEqual(row['verdict'], 'WARN')
+
+    def test_missing_chunks_fail(self):
+        self.assertFalse(check.complete(dict(done_s=2, chunks=191), '1.16.5', 2))
+        self.assertFalse(check.complete(dict(done_s=None, chunks=192), '1.16.5', 2))
+        self.assertTrue(check.complete(dict(done_s=2, chunks=1), '1.12.2', 2))
+
+    def test_read_only_chunk_probes_cover_all_96_chunks(self):
+        console = Mock()
+        console.run.side_effect = ['', 'That position is not loaded', 'Test passed, count: 1'] + ['Test passed. Count: 1'] * 7
+        with patch.object(check.time, 'sleep') as sleep:
+            check.wait_for_strip(console, -6, -10, float('inf'), 3)
+        self.assertEqual(sleep.call_count, 2)
+        commands = [call.args[0] for call in console.run.call_args_list]
+        self.assertEqual(commands[0], commands[1])
+        self.assertEqual(commands[1], commands[2])
+        self.assertEqual(len(commands[2:]), 8)
+        expected = set()
+        for x in range(-6, 2):
+            for z in range(-10, 2):
+                pos = f'{16 * x + 8} 0 {16 * z + 8}'
+                expected.add(f'{pos} {pos} {pos} all')
+        self.assertEqual({p for c in commands for p in c.split(' if blocks ')[1:]}, expected)
+        for x in [-1875000, 1874988]:
+            self.assertLess(len(check.column_check(x, x)), 1024)
+
+    def test_unexpected_reply_and_unloaded_column_cannot_pass(self):
+        console = Mock()
+        console.run.return_value = 'Unknown or incomplete command'
+        with self.assertRaisesRegex(RuntimeError, 'unexpected'):
+            check.wait_for_strip(console, 0, 0, 0, 1)
+        console.run.return_value = ''
+        with self.assertRaisesRegex(RuntimeError, 'not loaded'):
+            check.wait_for_strip(console, 0, 0, 0, 1)
+
+    def test_resume_only_restarts_changed_stages(self):
+        self.args.resume, self.args.rammers, self.args.cache_controls = True, True, None
+        self.assertEqual(self.profile('runs')['launches'], 4)
+        result = self.profile('runs')
+        self.assertEqual(self.calls, [])
+        self.assertEqual(result['resumed'], ['rammers', 'bare-1', 'base-1', 'new-1'])
+        with zipfile.ZipFile(self.new, 'a') as archive:
+            archive.writestr('New.class', b'New')
+        self.assertEqual(self.profile('runs')['resumed'], ['bare-1', 'base-1'])
+        self.assertEqual([mod for mod, _ in self.calls], [self.new, self.new])
+        with zipfile.ZipFile(self.old, 'a') as archive:
+            archive.writestr('Old.class', b'Old')
+        self.profile('runs')
+        self.assertEqual([mod for mod, _ in self.calls], [self.old])
+        (self.source / 'server.properties').write_text('level-type=flat', encoding='utf8')
+        self.assertEqual(self.profile('runs')['launches'], 4)
+        with patch.object(check, 'SEED', '123'):
+            self.assertEqual(self.profile('runs')['launches'], 4)
+
+    def test_interruption_does_not_lose_finished_controls(self):
+        self.args.resume, self.args.cache_controls = True, None
+        original = self.launch
+
+        def crash(*args, **kwargs):
+            if args[5] == self.new:
+                raise KeyboardInterrupt()
+            return original(*args, **kwargs)
+
+        with patch.object(self, 'launch', crash), self.assertRaises(KeyboardInterrupt):
+            self.profile('interrupted')
+        self.assertEqual(self.profile('interrupted')['resumed'], ['bare-1', 'base-1'])
+        self.assertEqual([mod for mod, _ in self.calls], [self.new])
+
+    def test_resume_rejects_incomplete_world_and_bad_logs(self):
+        self.args.resume, self.args.cache_controls = True, None
+        original = self.launch
+
+        def broken(*args, **kwargs):
+            measured = original(*args, **kwargs)
+            if args[5] == self.new:
+                measured['chunks'] -= 1
+            return measured
+
+        with patch.object(self, 'launch', broken):
+            self.assertEqual(self.profile('run')['verdict'], 'FAIL')
+        self.assertEqual(self.profile('run')['launches'], 1)
+        logs = self.root / 'run/logs'
+        (logs / 'fabric-1.16.5-new-1.log').write_text('edited')
+        self.assertEqual(self.profile('run')['launches'], 1)
+        path = logs / 'fabric-1.16.5-base-1.json'
+        state = json.loads(path.read_text())
+        state['result']['roads'] += 1
+        path.write_text(json.dumps(state))
+        self.assertEqual(self.profile('run')['launches'], 1)
+        self.assertEqual(self.calls[0][0], self.old)
+        path.write_text('{')
+        self.assertEqual(self.profile('run')['launches'], 1)
+
+    def test_failed_rammers_are_not_reused(self):
+        self.args.resume, self.args.quick, self.args.walk, self.args.cache_controls = True, True, False, None
+        original = self.launch
+
+        def bad_rammer(*args, **kwargs):
+            measurement = original(*args, **kwargs)
+            args[7].write_text('Rammer check: FAILED 1')
+            return measurement
+
+        with patch.object(self, 'launch', bad_rammer):
+            self.assertEqual(self.profile('quick')['verdict'], 'FAIL')
+        self.assertEqual(self.profile('quick')['launches'], 1)
+        self.assertEqual(self.profile('quick')['launches'], 0)
+        self.args.resume = False
+        self.assertEqual(self.profile('quick')['launches'], 1)
+
+    def test_resume_keeps_slow_walk_confirmation_fresh(self):
+        self.args.resume, self.args.cache_controls = True, None
+        self.slow = True
+        self.profile('slow')
+        row = self.profile('slow')
+        self.assertEqual([mod for mod, _ in self.calls], [self.new, self.old])
+        self.assertEqual(row['verdict'], 'WARN')
+
+    def test_parallel_scan_matches_serial_across_region_boundaries(self):
+        # Write one negative and one positive region. The second slot in each contains the
+        # first slot's coordinates, which must never count as a second completed chunk.
+        region = self.root / 'region'
+        region.mkdir()
+        walked = {(cx, cz) for cx in range(-16, 16) for cz in range(12)}
+        for rx in (-1, 0):
+            cx = rx * 16
+            nbt = check.nbtlib
+            data = nbt.File({'Status': nbt.String('minecraft:full'), 'xPos': nbt.Int(cx), 'zPos': nbt.Int(0),
+                             'block_entities': nbt.List([nbt.Compound({'id': nbt.String('fourwinds:sign')})])})
+            raw = io.BytesIO()
+            data.write(raw)
+            payload = zlib.compress(raw.getvalue())
+            chunk = struct.pack('>IB', len(payload) + 1, 2) + payload
+            table = bytearray(8192)
+            struct.pack_into('>II', table, (cx % 32) * 4, 0x201, 0x301)
+            (region / f'r.{rx}.0.mca').write_bytes(table + chunk.ljust(4096, b'\0') * 2)
+        expected = dict(chunks=2, roads=0, signs=2)
+        self.assertEqual(check.scan(self.root, walked), expected)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(check.scan(self.root, walked, pool), expected)
+
+    def test_full_length_quick_walk_uses_normal_start(self):
+        self.args.quick, self.args.walk, self.args.cache_controls = True, False, None
+        self.args.strips = check.STRIPS
+        self.assertEqual(self.profile('long')['verdict'], 'OK')
+        self.assertEqual(self.calls[0][1]['first_strip'], 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

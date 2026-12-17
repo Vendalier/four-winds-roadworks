@@ -1,16 +1,19 @@
 package dev.fourwinds.roads;
 
+import dev.fourwinds.roads.mixin.NoiseColumnInvoker;
 import java.util.stream.Stream;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.StructureFeatureManager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.feature.StructureFeature;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
@@ -43,5 +46,35 @@ final class RoadVersion {
         return true;
     }
 
-    static int surfaceEstimate(ServerLevel level, int x, int z) { return Integer.MIN_VALUE; }
+    // At the first non-air block we know both the surface height and whether the floor
+    // is below it. A second trip down the same column would rebuild all four noise columns.
+    static int surfaceEstimate(ServerLevel level, int x, int z) {
+        var generator = level.getChunkSource().getGenerator();
+        if (generator.getClass() != NoiseBasedChunkGenerator.class) return Integer.MIN_VALUE;
+        var surface = Heightmap.Types.WORLD_SURFACE_WG.isOpaque();
+        var floor = Heightmap.Types.OCEAN_FLOOR_WG.isOpaque();
+        var noise = (NoiseColumnInvoker) (Object) generator;
+        int width = noise.fourwinds$width();
+        // At both horizontal interpolation weights zero, three of the four corners
+        // have zero weight. This covers the road search grid, including negative X/Z.
+        if (x % width == 0 && z % width == 0) {
+            double[] density = noise.fourwinds$density(x / width, z / width);
+            int step = noise.fourwinds$height();
+            for (int cell = density.length - 2; cell >= 0; --cell) {
+                for (int dy = step - 1; dy >= 0; --dy) {
+                    int y = cell * step + dy;
+                    var block = noise.fourwinds$state(Mth.lerp((double) dy / step, density[cell], density[cell + 1]), y);
+                    if (surface.test(block)) return Column.pack(y, !floor.test(block));
+                }
+            }
+            return Column.pack(-1, false);
+        }
+        boolean[] wet = {false};
+        int height = noise.fourwinds$column(x, z, null, state -> {
+            if (!surface.test(state)) return false;
+            wet[0] = !floor.test(state);
+            return true;
+        });
+        return Column.pack(height - 1, wet[0]);
+    }
 }

@@ -51,11 +51,6 @@ final class SearchGround {
             height[k]=ground.height(x,z);
             f=(byte)((wet?WET:0)|(wet && ground.sea(x,z)?SEA:0));
             if ((f&SEA)!=0) sawSea=true;
-            // A stream or a strait narrower than the lattice can pass between its points. Halfway to the next
-            // points on the fine lattice, water puts this point on the shore, where crossings are priced block
-            // by block.
-            int half=spacing/2;
-            if (!wet && spacing<=RouteSearch.LATTICE && (ground.wet(x+half,z) || ground.wet(x,z+half) || ground.wet(x+half,z+half))) f|=SHORE;
             // Buildings are a detail for the fine lattice; the coarse one only looks for water and sea.
             if (!wet && spacing<=RouteSearch.LATTICE) occupied[k]=ground.occupied(x,z,height[k]);
         }
@@ -68,6 +63,10 @@ final class SearchGround {
         byte f=known(k);
         if ((f&(SOUNDED|WET|OUTSIDE))!=0 || spacing>RouteSearch.LATTICE) return f;
         int i=k%w,j=k/w;
+        // Height interpolation and neighbouring cells only need the centre. Look for
+        // narrow streams between points when the search asks about this shore itself.
+        int x=(i0+i)*spacing,z=(j0+j)*spacing,half=spacing/2;
+        if (ground.wet(x+half,z) || ground.wet(x,z+half) || ground.wet(x+half,z+half)) f|=SHORE;
         for (int dj=-1;dj<=1 && (f&SHORE)==0;dj++) for (int di=-1;di<=1;di++) {
             int ii=i+di,jj=j+dj;
             if (ii<0 || jj<0 || ii>=w || jj>=h) continue;

@@ -6,6 +6,7 @@
   "refmap": "fourwindsroadworks.refmap.json",
   "mixins": ["WorldSettingsMixin", "PreviewPauseMixin", "PreviewConsoleMixin",
     "BaseHeightMemoMixin",
+    "NoiseColumnInvoker",
     "ChunkNbtMixin",
     "ClassicFeatureSurveyMixin",
     "ClassicLightingMixin",

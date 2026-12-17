@@ -1,6 +1,7 @@
 package dev.fourwinds.roads;
 
 import dev.fourwinds.roads.mixin.NoiseFillInvoker;
+import dev.fourwinds.roads.mixin.NoiseStateInvoker;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.core.SectionPos;
@@ -15,6 +16,7 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseChunk;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.feature.ConfiguredStructureFeature;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
@@ -73,6 +75,32 @@ final class RoadVersion {
         if (count <= 0) return Integer.MIN_VALUE;
         var surface = Heightmap.Types.WORLD_SURFACE_WG.isOpaque();
         var floor = Heightmap.Types.OCEAN_FLOOR_WG.isOpaque();
+        int width = shape.getCellWidth();
+        if (x % width == 0 && z % width == 0) {
+            // On a cell boundary the adjacent X slice has zero weight. Initialising the
+            // first slice already puts the sampler at X. Keep the game's own aquifers.
+            var settings = noise.fourwinds$settings().value();
+            int first = Math.floorDiv(bottom, cell);
+            var column = NoiseChunk.forColumn(x, z, first, count, noise.fourwinds$router(), settings, noise.fourwinds$fluids());
+            column.initializeForFirstCellX();
+            try {
+                for (int i = count - 1; i >= 0; --i) {
+                    column.selectCellYZ(i, 0);
+                    for (int dy = cell - 1; dy >= 0; --dy) {
+                        int y = (first + i) * cell + dy;
+                        column.updateForY(y, (double) dy / cell);
+                        column.updateForX(x, 0);
+                        column.updateForZ(z, 0);
+                        var state = ((NoiseStateInvoker) (Object) column).fourwinds$state();
+                        if (state == null) state = settings.defaultBlock();
+                        if (surface.test(state)) return Column.pack(y, !floor.test(state));
+                    }
+                }
+                return Column.pack(level.getMinBuildHeight() - 1, false);
+            } finally {
+                column.stopInterpolation();
+            }
+        }
         boolean[] wet = {false};
         var height = noise.fourwinds$column(x, z, null, state -> {
             if (!surface.test(state)) return false;

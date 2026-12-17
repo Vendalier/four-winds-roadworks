@@ -87,6 +87,13 @@ def verify(jar, loader, game, version):
             for name in ("JvmDowngrader.md", "LGPLv2.1.md"):
                 require(archive.read("META-INF/licenses/" + name) == (ROOT / "ports/java8" / name).read_bytes(),
                         f"missing or changed licence file {name}")
+        # An accessor can compile and be in the JAR while an old processResources
+        # result still leaves it unregistered. Check the other direction too.
+        required = {"1.16.5": "NoiseColumnInvoker", "1.18.2": "NoiseStateInvoker"}.get(game)
+        if required:
+            shared = "fourwindsroadworks.mixins.json"
+            require(shared in names and required in json.loads(archive.read(shared)).get("mixins", []),
+                    f"{required} is not registered in {shared}")
         for name in names:
             if name.endswith(".mixins.json"):
                 mixins = json.loads(archive.read(name))
