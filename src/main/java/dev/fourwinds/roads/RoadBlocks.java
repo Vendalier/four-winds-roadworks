@@ -2,7 +2,7 @@ package dev.fourwinds.roads;
 
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.TagKey;
+import net.minecraft.tags.*; // on demand: 1.16.5 has its own TagKey, see ports/README.md
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -40,11 +40,11 @@ final class RoadBlocks {
 
     static boolean naturalGround(BlockState state) {
         // TFC's pannable river gravel lives outside the common ore tags.
-        return state.is(GROUND) || tfc(state,"deposit/") && !state.hasBlockEntity();
+        return state.is(GROUND) || tfc(state,"deposit/") && !RoadCompat.hasBlockEntity(state);
     }
 
     static boolean canClear(BlockState state) {
-        if (state.isAir() || state.is(GROWTH) || (!state.hasBlockEntity() && state.getFluidState().isEmpty()
+        if (state.isAir() || state.is(GROWTH) || (!RoadCompat.hasBlockEntity(state) && state.getFluidState().isEmpty()
                 && (RoadApi.replaceable(state) || RoadApi.plant(state)))) return true;
         var id=RoadApi.blockId(state.getBlock());
         String path=id.getPath();
@@ -73,7 +73,7 @@ final class RoadBlocks {
 
     /** A plant or loose stone that gives way to a wayside stop. A tree does not. */
     static boolean softCover(BlockState state) {
-        if (state.hasBlockEntity() || !state.getFluidState().isEmpty() || state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)) return false;
+        if (RoadCompat.hasBlockEntity(state) || !state.getFluidState().isEmpty() || state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)) return false;
         return state.isAir() || RoadApi.replaceable(state) || RoadApi.plant(state)
                 || tfc(state,"groundcover/","plant/","rock/loose/","rock/mossy_loose/","wood/twig/");
     }

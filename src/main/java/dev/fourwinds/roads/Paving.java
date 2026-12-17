@@ -3,7 +3,7 @@ package dev.fourwinds.roads;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.tags.TagKey;
+import net.minecraft.tags.*; // on demand: 1.16.5 has its own TagKey, see ports/README.md
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -60,7 +60,7 @@ final class Paving {
 
     /** Goes into a pack: plain paving, as it comes from the crafting table. */
     static boolean fits(ItemStack stack) {
-        return !stack.isEmpty() && stack.is(HOLDS) && !(stack.getItem() instanceof PavingPack) && ToolApi.plain(stack);
+        return !stack.isEmpty() && RoadCompat.is(stack,HOLDS) && !(stack.getItem() instanceof PavingPack) && ToolApi.plain(stack);
     }
 
     /** Puts as much of {@code stack} in as there is room for, taking it from the stack; how much went in. */
@@ -111,7 +111,7 @@ final class Paving {
         var lists = List.of(ToolApi.mainItems(player), ToolApi.offhand(player));
         for (var list : lists) {
             for (ItemStack s : list) {
-                if (!s.isEmpty() && s.is(paving) && !(s.getItem() instanceof PavingPack)) {
+                if (!s.isEmpty() && RoadCompat.is(s,paving) && !(s.getItem() instanceof PavingPack)) {
                     if (!simulate) s.shrink(1);
                     return true;
                 }
@@ -122,7 +122,7 @@ final class Paving {
                 if (!(s.getItem() instanceof PavingPack)) continue;
                 var stored = contents(s).stored();
                 for (int i = stored.size() - 1; i >= 0; i--) {
-                    if (!new ItemStack(stored.get(i).item()).is(paving)) continue;
+                    if (!RoadCompat.is(new ItemStack(stored.get(i).item()),paving)) continue;
                     if (!simulate) ToolApi.setContents(s, contents(s).remove(i, 1));
                     return true;
                 }

@@ -10,6 +10,8 @@ import static dev.fourwinds.roads.RoadLayout.*;
 final class RouteSearch {
     static final int LATTICE=16, COARSE=64;
     private static final int MAX_EXPANSIONS=40000;
+    static final int DETOUR=512;
+    private static final double DETOUR_WATER=24;
     // The cost of a block of road: one on the level, growing with the square of the grade and steeply beyond one in
     // four. Water costs WATER a block, and every bridge begins with BRIDGE, so a road goes round a lake when it can.
     private static final double GRADE=60, STEEP_GRADE=0.25, STEEP=400, WATER=9, BRIDGE=180, SHORE=4, TURN=3;
@@ -20,7 +22,27 @@ final class RouteSearch {
             {2,1},{2,-1},{-2,1},{-2,-1},{1,2},{1,-2},{-1,2},{-1,-2}};
     static final int FREE=MOVES.length;
     private static final double[] HEADING=new double[MOVES.length];
-    static { for (int m=0;m<MOVES.length;m++) HEADING[m]=Math.toDegrees(Math.atan2(MOVES[m][1],MOVES[m][0])); }
+    private static final double[] LENGTH=new double[FREE];
+    private static final int[][] EXITS=new int[FREE+1][];
+    private static final double[][] TURN_COST=new double[FREE+1][FREE];
+    static {
+        for (int m=0;m<FREE;m++) {
+            HEADING[m]=Math.toDegrees(Math.atan2(MOVES[m][1],MOVES[m][0]));
+            LENGTH[m]=Math.hypot(MOVES[m][0],MOVES[m][1]);
+        }
+        // Keep MOVES order: equal-cost heap entries must break ties just as in older worlds.
+        for (int h=0;h<=FREE;h++) {
+            int[] exits=new int[FREE];
+            int n=0;
+            for (int m=0;m<FREE;m++) {
+                double angle=h==FREE?0:turn(h,m);
+                if (angle>50) continue;
+                exits[n++]=m;
+                TURN_COST[h][m]=TURN*angle/22.5;
+            }
+            EXITS[h]=Arrays.copyOf(exits,n);
+        }
+    }
 
     private RouteSearch() {}
 
@@ -56,7 +78,7 @@ final class RouteSearch {
             if (land.seaCell(x,z)) return Double.POSITIVE_INFINITY;
             boolean wet=land.wetAt(x,z);
             int h=land.height(x,z);
-            if (wet) cost+=piece*WATER+(wasWet?0:BRIDGE);
+            if (wet) cost+=piece*(land.detour?DETOUR_WATER:WATER)+(wasWet?0:BRIDGE);
             else cost+=piece*(land.grade(Math.abs(h-lastHeight)/Math.max(piece,1))+(land.shoreCell(x,z)?SHORE:0))
                     +land.occupiedCell(x,z)*piece/8.0;
             wasWet=wet;
@@ -66,12 +88,9 @@ final class RouteSearch {
     }
 
     // One lattice step, priced from the two ends and the point halfway, which may fall between lattice points.
-    private static double step(SearchGround land,int i,int j,int m) {
-        int ni=i+MOVES[m][0],nj=j+MOVES[m][1];
-        int from=land.cell(i,j),to=land.cell(ni,nj);
-        if (from<0 || to<0 || land.is(to,SearchGround.SEA)) return Double.POSITIVE_INFINITY;
+    private static double step(SearchGround land,int from,int to,int i,int j,int m) {
         int g=land.spacing;
-        double half=g*Math.hypot(MOVES[m][0],MOVES[m][1])/2;
+        double half=g*LENGTH[m]/2;
         double mx=(i+MOVES[m][0]/2.0)*g,mz=(j+MOVES[m][1]/2.0)*g;
         boolean wetFrom=land.is(from,SearchGround.WET),wetMid=land.wetAt(mx,mz),wetTo=land.is(to,SearchGround.WET);
         int hFrom=land.heightOf(from),hMid=land.height(mx,mz),hTo=land.heightOf(to);
@@ -80,8 +99,22 @@ final class RouteSearch {
     }
 
     private static double half(SearchGround land,double length,boolean wasWet,boolean wet,int h0,int h1,boolean shore,int occupied) {
-        if (wet) return length*WATER+(wasWet?0:BRIDGE);
+        if (wet) return length*(land.detour?DETOUR_WATER:WATER)+(wasWet?0:BRIDGE);
         return length*(land.grade(Math.abs(h1-h0)/length)+(shore?SHORE:0))+occupied*length/8.0;
+    }
+
+    // A long search usually touches only a narrow strip of the grid. Only those cells need
+    // separate costs and parents for each incoming heading. Never share them between searches.
+    private static final class Visit {
+        final double remaining;
+        final double[] cost=new double[FREE+1];
+        final int[] parent=new int[FREE+1];
+        final double[] incoming=new double[FREE];
+
+        Visit(int x,int z,Point goal) {
+            remaining=Math.hypot(goal.x()-x,goal.z()-z);
+            Arrays.fill(cost,Double.POSITIVE_INFINITY);
+        }
     }
 
     // A* over the lattice between two points that need not lie on it. The search keeps to an ellipse round the two
@@ -89,11 +122,10 @@ final class RouteSearch {
     // heading: a turn costs a little, and no step turns by more than about forty-five degrees, so a road climbing a
     // valley side doubles back in a wide hairpin rather than folding onto itself.
     static List<Point> search(Point a,Point b,SearchGround land) {
-        int states=land.w*land.h*(FREE+1),L=land.spacing;
-        double[] cost=new double[states];
-        int[] parent=new int[states];
-        Arrays.fill(cost,Double.POSITIVE_INFINITY);
+        int L=land.spacing;
+        var visits=new Visit[land.w*land.h];
         var open=new Heap();
+        int limit=land.detour?3*MAX_EXPANSIONS:MAX_EXPANSIONS;
         int ai=Math.floorDiv(a.x(),L),aj=Math.floorDiv(a.z(),L);
         int bi=Math.floorDiv(b.x(),L),bj=Math.floorDiv(b.z(),L);
         // Set out from whichever of the four lattice points round the start suits the way ahead.
@@ -104,50 +136,67 @@ final class RouteSearch {
             double g=stretch(a,q,land);
             if (g==Double.POSITIVE_INFINITY) continue;
             int s=c*(FREE+1)+FREE;
-            cost[s]=g; parent[s]=-1;
-            open.add(g+HASTE*Math.hypot(b.x()-q.x(),b.z()-q.z()),s);
+            var start=new Visit(q.x(),q.z(),b);
+            visits[c]=start;
+            start.cost[FREE]=g;
+            start.parent[FREE]=-1;
+            open.add(g+HASTE*start.remaining,s);
         }
         // A road dearer than a few times the direct distance is not worth building, so the search gives up there.
-        double best=Math.hypot(b.x()-a.x(),b.z()-a.z())*BUDGET+BUDGET_BASE;
+        double budget=Math.hypot(b.x()-a.x(),b.z()-a.z())*BUDGET+BUDGET_BASE;
+        if (land.detour) budget=budget*2+1200;
+        double best=budget;
         int arrival=-1,expansions=0;
+        boolean overBudget=false;
         double closest=Double.POSITIVE_INFINITY,spent=0;
         while (open.size()>0) {
             double f=open.topKey();
             int s=open.pop();
-            if (f>=best) break;
+            if (f>=best) { overBudget=true; break; }
             int c=s/(FREE+1),h=s%(FREE+1);
             int i=land.i0+c%land.w,j=land.j0+c/land.w;
-            double g=cost[s];
-            if (f>g+HASTE*Math.hypot(b.x()-i*L,b.z()-j*L)+1e-6) continue;
-            if (++expansions>MAX_EXPANSIONS) return RoutePlanner.fail("search limit");
-            double left=Math.hypot(b.x()-i*L,b.z()-j*L);
+            var current=visits[c];
+            double g=current.cost[h],left=current.remaining;
+            if (f>g+HASTE*left+1e-6) continue;
+            if (++expansions>limit) {
+                if (land.detour && arrival>=0) break;
+                return RoutePlanner.fail("search limit");
+            }
             if (left<closest) { closest=left; spent=g; }
             // Arrive from whichever of the four lattice points round the end is cheapest.
             if ((i==bi || i==bi+1) && (j==bj || j==bj+1)) {
                 double total=g+stretch(new Point(i*L,j*L),b,land);
                 if (total<best) { best=total; arrival=s; }
             }
-            for (int m=0;m<MOVES.length;m++) {
-                if (h!=FREE && turn(h,m)>50) continue;
-                double step=step(land,i,j,m);
-                if (step==Double.POSITIVE_INFINITY) continue;
+            for (int m:EXITS[h]) {
                 int ni=i+MOVES[m][0],nj=j+MOVES[m][1];
-                int next=land.cell(ni,nj)*(FREE+1)+m;
-                double through=g+step+(h==FREE?0:TURN*turn(h,m)/22.5);
-                if (through>=cost[next]) continue;
-                cost[next]=through;
-                parent[next]=s;
-                open.add(through+HASTE*Math.hypot(b.x()-ni*L,b.z()-nj*L),next);
+                int to=land.cell(ni,nj);
+                if (to<0 || land.is(to,SearchGround.SEA)) continue;
+                var next=visits[to];
+                if (next==null) visits[to]=next=new Visit(ni*L,nj*L,b);
+                // A destination and a move identify one directed edge. Its terrain price
+                // stays the same when we reach the source with a different heading.
+                if (next.cost[m]==Double.POSITIVE_INFINITY)
+                    next.incoming[m]=step(land,c,to,i,j,m);
+                double through=g+next.incoming[m]+TURN_COST[h][m];
+                if (through>=next.cost[m]) continue;
+                next.cost[m]=through;
+                next.parent[m]=s;
+                open.add(through+HASTE*next.remaining,to*(FREE+1)+m);
             }
         }
-        if (arrival<0) return RoutePlanner.fail((L>LATTICE?"coarse ":"fine ")+(open.size()>0?"search budget":"search none")
-                +" closest "+(int)closest+" at cost "+(int)spent+" of "+(int)(Math.hypot(b.x()-a.x(),b.z()-a.z())*BUDGET+BUDGET_BASE)+" after "+expansions);
+        if (arrival<0) {
+            String reason=overBudget?"search budget":land.sawSea?"search none at sea":"search none";
+            return RoutePlanner.fail((L>LATTICE?"coarse ":"fine ")+reason
+                    +" closest "+(int)closest+" at cost "+(int)spent+" of "+(int)budget+" after "+expansions);
+        }
         var line=new ArrayList<Point>();
         line.add(b);
-        for (int s=arrival;s>=0;s=parent[s]) {
+        for (int s=arrival;s>=0;) {
             int c=s/(FREE+1);
             var p=new Point((land.i0+c%land.w)*L,(land.j0+c/land.w)*L);
             if (!p.equals(line.get(line.size()-1))) line.add(p);
+            s=visits[c].parent[s%(FREE+1)];
         }
         line.add(a);
         Collections.reverse(line);

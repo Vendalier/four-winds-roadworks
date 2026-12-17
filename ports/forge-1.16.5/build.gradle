@@ -1,4 +1,7 @@
-plugins { id 'dev.architectury.loom' version '1.10.455' }
+plugins {
+    id 'dev.architectury.loom' version '1.10.455'
+    id 'xyz.wagyourtail.jvmdowngrader' version '2.0.1'
+}
 dependencies {
     minecraft 'com.mojang:minecraft:1.16.5'
     mappings loom.officialMojangMappings()

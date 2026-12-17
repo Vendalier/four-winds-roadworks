@@ -28,13 +28,61 @@ public class RoadLayoutCheck {
         assert knocked && most>0.8 && least<-0.4 && sway.still():most+" "+least;
     }
 
+    private static void checkPreviewRoads() {
+        int w=64,grass=0xff809860;
+        int[] once=new int[w*32],twice=new int[once.length],panned=new int[once.length];
+        for (int[] map:List.of(once,twice,panned)) {
+            java.util.Arrays.fill(map,grass);
+            var roads=new PreviewRoads(map,w,map==panned?-7:-8,-4,4,2);
+            float[] path={-15,0,0,0,4,2,15,2};
+            roads.line(path,3,PreviewRoads.Style.LANE);
+            if (map==twice) roads.line(path,3,PreviewRoads.Style.LANE);
+            roads.line(new float[]{-100,-100,-90,-90},5,PreviewRoads.Style.TRUNK);
+            roads.paint();
+        }
+        assert once[16*w+15]!=grass && once[15]==grass && once[24*w+59]!=grass;
+        assert java.util.Arrays.equals(once,twice);
+        for (int z=0;z<32;z++) for (int x=0;x<w-4;x++) assert panned[z*w+x]==once[z*w+x+4];
+
+        int[] selected=new int[once.length];
+        java.util.Arrays.fill(selected,grass);
+        var roads=new PreviewRoads(selected,w,-8,-4,4,2);
+        roads.line(new float[]{0,-4,0,4},3,PreviewRoads.Style.SELECTED);
+        roads.line(new float[]{-8,0,8,0},5,PreviewRoads.Style.TRUNK);
+        roads.paint();
+        int cross=selected[16*w+32];
+        assert (cross&255)>(cross>>16&255);
+    }
+
+    private static void checkSharedBridge() {
+        // The low approach at the south bank must not become a second deck. Both travel
+        // directions stop on dry ground, at least twelve clear rows beyond the masonry.
+        java.util.function.IntPredicate river=i->i>=61 && i<=108;
+        for (int row=61;row<=108;row++) {
+            assert BridgeSharing.bank(row,-1,180,river,i->79)==48;
+            assert BridgeSharing.bank(row,1,180,river,i->70)==121;
+        }
+        // The ramp just above the abutment is too steep for a five-block junction.
+        int end=BridgeSharing.bank(105,-1,180,river,i->i<=42?79:79-(i-42));
+        assert end==39 : end;
+        // Two river arms with an island too short for a fork, then a short dead end.
+        assert BridgeSharing.bank(30,1,160,i->i<=38 || i>=55 && i<=79,i->66)==92;
+        assert BridgeSharing.bank(30,1,48,i->i<=38,i->66)==-1;
+        assert BridgeSharing.bank(20,-1,80,i->i>=10,i->70)==-1;
+        assert BridgeSharing.bank(50,1,160,i->i<=50,i->i)==-1;
+    }
+
+
     public static void main(String[] args) {
+        checkPreviewRoads();
         checkTerrainRoutes();
         checkCountryTracks();
         checkDiagonalTracks();
         checkRoutePlanner();
         RouteStabilityCheck.check();
+        SettingsCheck.check();
         SwitchbackCheck.check();
+        RoadForkCheck.check();
         RoadStyleCheck.check();
         RoadsideCheck.check();
         SiteCheck.check();
@@ -45,6 +93,7 @@ public class RoadLayoutCheck {
         checkVillageBypass();
         checkHillsideJunction();
         checkWaypostSway();
+        checkSharedBridge();
         int lastBank=70;
         for (int d=1;d<=6;d++) {
             int bank=bankHeight(d,75,70,true);
@@ -143,6 +192,80 @@ public class RoadLayoutCheck {
         // Nothing sensible crosses a wall of cliffs.
         var cliff=new Ground((x,z)->false,(x,z)->z>=300?160:70);
         assert RoutePlanner.plan(new Point(0,0),new Point(0,600),4,5L,70,160,cliff)==null;
+        assert RoutePlanner.detour(new Point(0,0),new Point(0,600),4,70,160,cliff)==null;
+
+        // The nearest dry way round this inlet lies outside the ordinary search ellipse.
+        var inlet=new Ground((x,z)->Math.abs(z)<160 && x<368,flat) {
+            public boolean sea(int x,int z) { return wet(x,z); }
+        };
+        var a=new Point(0,-1120);
+        var b=new Point(0,1120);
+        assert RoutePlanner.plan(a,b,4,5L,70,70,inlet)==null;
+        line=walk(RoutePlanner.detour(a,b,4,70,70,inlet),a,b);
+        for (Point p:line) assert !inlet.wet(p.x(),p.z()) : "through the inlet at "+p;
+        var ocean=new Ground((x,z)->Math.abs(z)<160,flat) {
+            public boolean sea(int x,int z) { return wet(x,z); }
+        };
+        assert RoutePlanner.detour(a,b,4,70,70,ocean)==null;
+        // A long road with a short crossing. Repeated approaches to the bank used to
+        // exhaust the search even though there is room for one straight bridge.
+        var west=new Point(-1600,0);
+        var east=new Point(1600,0);
+        var river=new Ground((x,z)->Math.abs(x)<12,flat);
+        line=walk(RoutePlanner.directCrossing(west,east,4,70,70,river),west,east);
+        wet=0;
+        int bridgeZ=0;
+        for (Point p:line) if (river.wet(p.x(),p.z())) {
+            if (wet==0) bridgeZ=p.z();
+            assert p.z()==bridgeZ : "crooked bridge at "+p.x()+","+p.z();
+            wet++;
+        }
+        assert wet==23 : "river crossing "+wet;
+        assert RoutePlanner.directCrossing(a,b,4,70,70,new Ground((x,z)->Math.abs(z)<100,flat))==null;
+        assert RoutePlanner.directCrossing(a,b,4,70,70,ocean)==null;
+        var strait=new Ground(river.water,flat) {
+            public boolean sea(int x,int z) { return wet(x,z); }
+        };
+        var occupied=new Ground(river.water,flat) {
+            public int occupied(int x,int z,int y) { return x==350?480:0; }
+        };
+        assert RoutePlanner.directCrossing(west,east,4,70,70,new Ground((x,z)->x>0 && x<=97,flat))==null;
+        assert RoutePlanner.directCrossing(west,east,4,70,70,strait)==null;
+        assert RoutePlanner.directCrossing(west,east,4,70,70,occupied)==null;
+        assert RoutePlanner.directCrossing(new Point(0,0),new Point(0,600),4,70,160,cliff)==null;
+        checkRelief();
+        checkVillageStreets();
+    }
+
+    // A turn, a gap and two pieces meeting on the same block, west of the origin.
+    private static void checkVillageStreets() {
+        var streets=new VillageStreets(new ArrayList<>(List.of(new Point(-2,4),new Point(-3,4),
+                new Point(-2,3),new Point(-2,4),new Point(0,4),new Point(-2,5))));
+        assert streets.rows.size()==4;
+        assert streets.contains(-2,3) && streets.contains(-2,5) && streets.contains(-3,4);
+        assert !streets.contains(-1,4) && !streets.contains(-3,3);
+        assert streets.intersects(-4,2,-3,4) && !streets.intersects(1,1,3,8);
+        assert !new VillageStreets(new ArrayList<>()).contains(0,0);
+        var fleck=new VillageStreets(new ArrayList<>(List.of(new Point(1,0),new Point(-1,0),
+                new Point(0,-1),new Point(0,1))));
+        assert fleck.contains(0,0);
+    }
+
+    // Rough samples repeat in 2x2 squares. A steady slope must be lit evenly across every pair.
+    private static void checkRelief() {
+        int w=32;
+        var height=new int[w*w];
+        var known=new boolean[w*w];
+        var wet=new boolean[w*w];
+        for (int i=0;i<height.length;i++) {
+            known[i]=true;
+            height[i]=64+4*(i/w/2);
+        }
+        var surface=PreviewTerrain.smooth(height,wet,known,w);
+        int i=12*w+12;
+        int lit=PreviewTerrain.land(20,i,w,4,surface,wet,known);
+        assert lit==PreviewTerrain.land(20,i+w,w,4,surface,wet,known);
+        assert lit!=PreviewTerrain.land(100,i,w,4,surface,wet,known);
     }
 
     // The legs of a planned route, joined into one line of blocks from a to b. Every leg runs along its axis without

@@ -20,3 +20,7 @@ processResources {
 
 // Opens the world prepared for checking wayposts, when there is one.
 loom.runs.named('client') { if (file('run/saves/wayposts').isDirectory()) programArgs('--quickPlaySingleplayer', 'wayposts') }
+
+// Mod Menu's two interfaces, to compile its Config button; they stay out of the jar (see ports/modmenu-api).
+sourceSets.main.java.srcDir('../modmenu-api/java')
+jar { exclude 'com/terraformersmc/**', 'io/github/prospector/**' }

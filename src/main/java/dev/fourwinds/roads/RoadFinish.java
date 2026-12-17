@@ -82,7 +82,7 @@ final class RoadFinish {
 
     /** Every route that passes near this chunk, for the checks that keep a style away from other roads. */
     List<Route> nearby() {
-        if (nearby==null) nearby=terrain.network.near(terrain.level.getCenter());
+        if (nearby==null) nearby=terrain.network.near(RoadCompat.center(terrain.level));
         return nearby;
     }
 
@@ -134,7 +134,7 @@ final class RoadFinish {
             imperial=look.imperial();
             seed=terrain.level.getSeed();
             carried=carried();
-            var chunk=terrain.level.getCenter();
+            var chunk=RoadCompat.center(terrain.level);
             from=(route.eastWest()?chunk.getMinBlockX():chunk.getMinBlockZ())-MARGIN;
             int n=16+2*MARGIN;
             quality=new int[n];

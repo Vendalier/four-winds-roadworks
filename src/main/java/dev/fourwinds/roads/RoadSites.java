@@ -55,7 +55,10 @@ final class RoadSites {
     private static final int SHRINE_LENGTH=420, SHRINE_FROM_ENDS=150, SHRINE_TRIES=3, SHRINE_STEP=5, SHRINE_CLEAR=40;
     private static final int PASS_STEP=RoadPasses.STEP, PASS_TRIES=3;
     private static final int WARN_NEAR=40, WARN_FAR=80;
+    /** A well's variant bit: drawn as in 0.6.1, without the roof of the building guide that it had no room for. */
+    static final int PLAIN_WELL=4;
     private static final String[] CLOTH={"white","yellow","orange","red","brown","light_gray","lime"};
+    private static final String[] CANVAS={"white","yellow","orange","red","brown","light_gray","green"};
     private static final String[] BEDS={"red","blue","green","brown","cyan","yellow","white"};
     private static final String[] FLOWERS={"poppy","dandelion","cornflower","oxeye_daisy","azure_bluet","allium"};
     private static final int NOTICES=10, BOARD_REACH=16;
@@ -75,12 +78,31 @@ final class RoadSites {
 
         List<Part> drawing() {
             return switch (kind) {
-                case INN -> SiteDrawing.inn(variant);
-                case WELL -> SiteDrawing.well((variant&1)!=0,(variant&2)!=0);
-                case SHRINE -> SiteDrawing.shrine((variant&1)!=0,(variant&2)!=0);
-                case CAIRN -> SiteDrawing.cairn();
-                case CAMP -> SiteDrawing.camp();
+                case INN -> framed()?SiteDrawing.innFramed(variant,shape()):SiteDrawing.inn(variant);
+                case WELL -> framed() && (variant&PLAIN_WELL)==0?SiteDrawing.wellFramed((variant&1)!=0,(variant&2)!=0):SiteDrawing.well((variant&1)!=0,(variant&2)!=0);
+                case SHRINE -> framed()?SiteDrawing.shrineFramed((variant&1)!=0,(variant&2)!=0):SiteDrawing.shrine((variant&1)!=0,(variant&2)!=0);
+                case CAIRN -> framed()?SiteDrawing.cairnFramed(shape()):SiteDrawing.cairn();
+                case CAMP -> framed()?SiteDrawing.campFramed():SiteDrawing.camp();
             };
+        }
+
+        /** This well drawn as 0.6.1 drew it, where the roofed well of the building guide has no room. */
+        Site plain() { return new Site(kind,front,y,eastWest,side,flip,variant|PLAIN_WELL,wood,stone,quarry); }
+
+        /** True when this site is drawn as the building guide's framed building (the newBuildings setting). */
+        boolean framed() { return RoadConfig.NEW_BUILDINGS.get(); }
+
+        // Muted cloth and a local accent for camps that share a caravan route.
+        String canvas() {
+            return framed()?CANVAS[Math.floorMod(variant+shape(),CANVAS.length)]:CLOTH[Math.floorMod(variant,CLOTH.length)];
+        }
+
+        /** Which outline this copy takes, from where it stands, so every chunk that sees it agrees. */
+        int shape() {
+            // Inn candidates advance four rows at a time. Mix both coordinates
+            // before picking the stable length and whether to add a cross gable.
+            if (kind==Kind.INN) return roll(0x208dL,front.x(),front.z(),4);
+            return Math.floorMod(front.x()*31+front.z()*17+y*7,16);
         }
 
         /** The world direction of a direction in the site's frame. */
@@ -149,6 +171,62 @@ final class RoadSites {
 
     private static <V> Cache<RouteChain,V> chainCache() { return CacheBuilder.newBuilder().weakKeys().maximumSize(4096).build(); }
 
+    // ---- switches for new places ------------------------------------------------------------------------
+    //
+    // A site is switched on or off as a whole. Each asks for its switch with the box of land it may reach, so a site
+    // any part of which may already be built keeps the value it was built with (RoadConfig.Kind.PLACES).
+
+    /** How far beside the road a site's building and yard may reach, and round a crossroads its well and board. */
+    private static final int SITE_SIDE=48, CROSSROADS_REACH=40;
+    /** Rows of road either way of an inn's centre that its search, its yard and the stops kept clear of it reach. */
+    private static final int INN_BOX=72;
+
+    /** The value of a site's switch: the site lies at s along the road and reaches {@code reach} rows either way. */
+    static boolean on(RoadConfig.Flag flag,RouteChain road,int s,int reach) {
+        if (!flag.varies()) return flag.get();
+        int[] b=box(road,s,reach);
+        return flag.at(b[0],b[1],b[2],b[3]);
+    }
+
+    static boolean innOn(RouteChain road,int centre) { return on(RoadConfig.INNS,road,centre,INN_BOX); }
+    static boolean campsOn(RouteChain road,int centre) { return on(RoadConfig.CARAVAN_CAMPS,road,centre,INN_BOX); }
+    private static boolean shrineOn(RouteChain road,int shrine) { return on(RoadConfig.SHRINES,road,shrine,SHRINE_TRIES*SHRINE_STEP+16); }
+    private static boolean warningOn(RouteChain road,int warning) { return on(RoadConfig.OUTPOST_WARNINGS,road,warning,24); }
+
+    // The cairns of a road are planned together, so they share one switch over the land of every pass.
+    private static boolean cairnsOn(RouteChain road,int[] passes) {
+        var flag=RoadConfig.PASS_CAIRNS;
+        if (!flag.varies() || passes.length==0) return flag.get();
+        int[] all=null;
+        for (int pass:passes) {
+            int[] b=box(road,pass,PASS_TRIES*PASS_STEP+16);
+            all=all==null?b:new int[]{Math.min(all[0],b[0]),Math.min(all[1],b[1]),Math.max(all[2],b[2]),Math.max(all[3],b[3])};
+        }
+        return flag.at(all[0],all[1],all[2],all[3]);
+    }
+
+    /**
+     * The box of land round the road from s-reach to s+reach along it, SITE_SIDE blocks either side: minX, minZ, maxX,
+     * maxZ. Worked out from the route plan alone, so every chunk finds the same box for the same site.
+     */
+    static int[] box(RouteChain road,int s,int reach) {
+        int minX=Integer.MAX_VALUE,minZ=Integer.MAX_VALUE,maxX=Integer.MIN_VALUE,maxZ=Integer.MIN_VALUE;
+        int last=road.length()-1;
+        int from=Math.max(0,Math.min(last,s-reach)),to=Math.max(0,Math.min(last,s+reach));
+        for (int u=from;u<=to;u=u==to?to+1:Math.min(to,u+8)) {
+            int i=road.legAt(u);
+            var leg=road.leg(i);
+            int t=road.row(i,u),c=leg.center(t);
+            int x=leg.eastWest()?t:c,z=leg.eastWest()?c:t;
+            minX=Math.min(minX,x); maxX=Math.max(maxX,x); minZ=Math.min(minZ,z); maxZ=Math.max(maxZ,z);
+        }
+        if (minX>maxX) {
+            var a=road.head().target();
+            minX=maxX=a.x(); minZ=maxZ=a.z();
+        }
+        return new int[]{minX-SITE_SIDE,minZ-SITE_SIDE,maxX+SITE_SIDE,maxZ+SITE_SIDE};
+    }
+
     // ---- rows the roadside furniture leaves alone ----------------------------------------------------------
 
     /**
@@ -164,12 +242,16 @@ final class RoadSites {
         if (i<0) return new int[0];
         var rows=new ArrayList<Integer>();
         // Each row keeps twelve rows either side clear; the inn's candidates and their yards reach INN_REACH.
-        int[] inn=tfc || !RoadConfig.INNS.get()?null:innWindow(seed,road);
+        int[] inn=tfc?null:innWindow(seed,road);
+        if (inn!=null && !innOn(road,inn[0])) inn=null;
         if (inn!=null) for (int d=-INN_REACH+12;d<INN_REACH;d+=20) addRow(rows,road,i,inn[0]+Math.min(d,INN_REACH-12));
-        int shrine=RoadConfig.SHRINES.get()?shrineCentre(seed,road):-1;
+        int shrine=shrineCentre(seed,road);
+        if (shrine>=0 && !shrineOn(road,shrine)) shrine=-1;
         if (shrine>=0) { addRow(rows,road,i,shrine-8); addRow(rows,road,i,shrine+8); }
-        if (RoadConfig.PASS_CAIRNS.get()) for (int pass:passes(road)) { addRow(rows,road,i,pass-8); addRow(rows,road,i,pass+8); }
-        int warning=RoadConfig.OUTPOST_WARNINGS.get()?warningCentre(seed,road):-1;
+        int[] passes=passes(road);
+        if (cairnsOn(road,passes)) for (int pass:passes) { addRow(rows,road,i,pass-8); addRow(rows,road,i,pass+8); }
+        int warning=warningCentre(seed,road);
+        if (warning>=0 && !warningOn(road,warning)) warning=-1;
         if (warning>=0) { addRow(rows,road,i,warning-6); addRow(rows,road,i,warning+6); }
         int[] out=new int[rows.size()];
         for (int k=0;k<out.length;k++) out[k]=rows.get(k);
@@ -192,7 +274,7 @@ final class RoadSites {
         if (!RoadConfig.styles() || routes.isEmpty()) return;
         if (SiteDump.wanted()) SiteDump.write(terrain.network);
         var plans=plans(terrain.network);
-        var chunk=terrain.level.getCenter();
+        var chunk=RoadCompat.center(terrain.level);
         long seed=terrain.network.seed;
         var seen=new HashSet<RouteChain>();
         var sites=new ArrayList<Site>();
@@ -200,18 +282,18 @@ final class RoadSites {
             var road=route.chain();
             if (!seen.add(road)) continue;
             int[] inn=innWindow(seed,road);
-            if (inn!=null && RoadConfig.INNS.get() && touches(road,inn[0],INN_REACH+12,chunk))
+            if (inn!=null && touches(road,inn[0],INN_REACH+12,chunk) && innOn(road,inn[0]))
                 for (var site:Caches.once(plans.inns(),road,()->innPlan(terrain,road,inn[0]))) sites.add(site);
             int shrine=shrineCentre(seed,road);
-            if (shrine>=0 && RoadConfig.SHRINES.get() && touches(road,shrine,SHRINE_TRIES*SHRINE_STEP+8,chunk))
+            if (shrine>=0 && touches(road,shrine,SHRINE_TRIES*SHRINE_STEP+8,chunk) && shrineOn(road,shrine))
                 for (var site:Caches.once(plans.shrines(),road,()->shrinePlan(terrain,road,shrine))) sites.add(site);
             int[] passes=passes(road);
-            if (RoadConfig.PASS_CAIRNS.get()) for (int pass:passes) if (touches(road,pass,PASS_TRIES*PASS_STEP+8,chunk)) {
+            if (cairnsOn(road,passes)) for (int pass:passes) if (touches(road,pass,PASS_TRIES*PASS_STEP+8,chunk)) {
                 for (var site:Caches.once(plans.cairns(),road,()->cairnPlan(terrain,road))) sites.add(site);
                 break;
             }
             int warning=warningCentre(seed,road);
-            if (warning>=0 && RoadConfig.OUTPOST_WARNINGS.get() && touches(road,warning,16,chunk))
+            if (warning>=0 && touches(road,warning,16,chunk) && warningOn(road,warning))
                 Caches.once(plans.warnings(),road,()->warningPlan(terrain,road,warning)).ifPresent(w->{
                     if (terrain.owns(w.p())) buildWarning(terrain,w);
                 });
@@ -328,7 +410,7 @@ final class RoadSites {
             var look=terrain.character(leg);
             var style=look.style(t);
             boolean desert=style==RoadStyle.DESERT || style==RoadStyle.BADLANDS;
-            if (desert && !RoadConfig.CARAVAN_CAMPS.get()) continue;
+            if (desert && !campsOn(road,centre)) continue;
             String wood=wood(style,look.region(t));
             String stone=stone(style);
             int colour=roll(salt,s,5,CLOTH.length);
@@ -342,8 +424,9 @@ final class RoadSites {
                     // A well beside the house where the ground serves; in the desert, a sandstone well by the camp.
                     var well=new Site(Kind.WELL,site.point(desert?5:6,desert?2:a+1),0,site.eastWest(),site.side(),site.flip(),
                             desert?1:0,wood,stone,site.quarry());
-                    well=level(terrain,leg,well,t,1);
-                    return well==null?new Site[]{site}:new Site[]{site,well};
+                    var placed=level(terrain,leg,well,t,1);
+                    if (placed==null && well.framed()) placed=level(terrain,leg,well.plain(),t,1);
+                    return placed==null?new Site[]{site}:new Site[]{site,placed};
                 }
         }
         SiteDump.why("INN",at(road,centre));
@@ -651,6 +734,19 @@ final class RoadSites {
         return found;
     }
 
+    /** True where a signpost would crowd the well or the notice board of a crossroads: within two blocks of the well, one of the board. */
+    static boolean nearCrossroadsSite(RoadTerrain terrain,Point centre,Point p) {
+        if (!RoadConfig.styles()) return false;
+        var here=Caches.once(plans(terrain.network).crossroads(),centre,()->crossroadsPlan(terrain,centre));
+        var well=here.well();
+        if (well!=null) for (var part:well.drawing()) if (well.point(part.u(),part.v()).distanceTo(p)<=2) return true;
+        if (here.board()!=null) {
+            var frame=here.board().frame();
+            for (var part:SiteDrawing.board()) if (frame.point(part.u(),part.v()).distanceTo(p)<=1) return true;
+        }
+        return false;
+    }
+
     private static Crossroads crossroadsPlan(RoadTerrain terrain,Point centre) {
         long seed=terrain.network.seed;
         var near=terrain.network.near(new ChunkPos(centre.x()>>4,centre.z()>>4));
@@ -659,16 +755,17 @@ final class RoadSites {
             if (r.first().kind()==Route.End.WAYPOINT && r.first().point().equals(centre)
                     || r.last().kind()==Route.End.WAYPOINT && r.last().point().equals(centre)) arms.add(r);
         if (arms.isEmpty()) return new Crossroads(null,null);
-        var signs=Signpost.near(terrain,near,centre);
+        var signs=Signpost.asBefore(terrain,near,centre);
         long salt=seed^0xc055da7aL;
         Site well=null;
-        if (RoadConfig.CROSSROADS_WELLS.get() && roll(salt,centre.x(),centre.z(),3)==0) {
+        if (roll(salt,centre.x(),centre.z(),3)==0 && RoadConfig.CROSSROADS_WELLS.near(centre.x(),centre.z(),CROSSROADS_REACH)) {
             SiteDump.reset();
             well=wellPlan(terrain,centre,arms.get(0),near,signs,salt);
             if (well==null) SiteDump.why("WELL",centre);
         }
         Board board=null;
-        if (!terrain.network.tfc && RoadConfig.NOTICE_BOARDS.get() && arms.size()>=3 && roll(salt+1,centre.x(),centre.z(),100)<65) {
+        if (!terrain.network.tfc && arms.size()>=3 && roll(salt+1,centre.x(),centre.z(),100)<65
+                && RoadConfig.NOTICE_BOARDS.near(centre.x(),centre.z(),CROSSROADS_REACH)) {
             SiteDump.reset();
             board=boardPlan(terrain,centre,arms,near,signs,well,salt);
             if (board==null) SiteDump.why("BOARD",centre);
@@ -688,10 +785,12 @@ final class RoadSites {
             int sx=(quadrant&1)==0?1:-1,sz=(quadrant&2)==0?1:-1;
             Point front=new Point(centre.x()+sx*distance,centre.z()+sz*distance);
             var site=new Site(Kind.WELL,front,0,eastWest,eastWest?sz:sx,eastWest?sx:sz,(desert?1:0)|2,wood,stone,terrain.quarry(front));
-            var parts=site.drawing();
-            if (!clearOf(terrain,site,parts,near,signs,null)) continue;
-            var levelled=flat(terrain,site,parts,1);
-            if (levelled!=null) return levelled;
+            for (var each:site.framed()?List.of(site,site.plain()):List.of(site)) {
+                var parts=each.drawing();
+                if (!clearOf(terrain,each,parts,near,signs,null)) continue;
+                var levelled=flat(terrain,each,parts,1);
+                if (levelled!=null) return levelled;
+            }
         }
         return null;
     }
@@ -728,7 +827,7 @@ final class RoadSites {
         var sorted=new ArrayList<>(arms);
         sorted.sort((a,b)->Integer.compare(a.route(),b.route()));
         int first=roll(salt+3,centre.x(),centre.z(),sorted.size());
-        var parts=SiteDrawing.board();
+        var parts=boardDrawing();
         for (int k=0;k<sorted.size();k++) {
             var arm=sorted.get((first+k)%sorted.size());
             boolean atFirst=arm.first().point().equals(centre) && arm.first().kind()==Route.End.WAYPOINT;
@@ -753,6 +852,16 @@ final class RoadSites {
         return null;
     }
 
+    private static List<Part> boardDrawing() {
+        return RoadConfig.NEW_BUILDINGS.get()?SiteDrawing.boardFramed():SiteDrawing.board();
+    }
+
+    // A part of the board that stands clear over the ground: a notice on its face or the roof over it.
+    private static boolean overhead(Part part) {
+        return part.piece()==Piece.SIGN || part.piece()==Piece.HANGING_LANTERN || part.piece()==Piece.ROOF_UNDER
+                || part.h()>=4 && part.piece()!=Piece.POST;
+    }
+
     // The level the board stands at: on the highest ground under it, so its boards clear the ground, within a block of
     // the road. MIN_VALUE where it cannot stand.
     private static int boardLevel(RoadTerrain terrain,Site frame,List<Part> parts,Route arm,List<Route> near,List<Signpost> signs,Site well,int grade) {
@@ -764,7 +873,7 @@ final class RoadSites {
             Point p=frame.point(part.u(),part.v());
             if (first==null) first=p;
             if ((p.x()>>4)!=(first.x()>>4) || (p.z()>>4)!=(first.z()>>4)) return none("chunk");
-            boolean sign=part.piece()==Piece.SIGN;
+            boolean sign=overhead(part);
             for (Route r:near) {
                 if (!r.mayReach(p,8)) continue;
                 int margin=r.equals(arm)?(sign?0:1):(sign?1:2);
@@ -788,9 +897,12 @@ final class RoadSites {
 
     private static void buildBoard(RoadTerrain terrain,Board board) {
         var frame=board.frame();
-        var parts=SiteDrawing.board();
+        var parts=boardDrawing();
         int y=board.y();
         var timber=Timber.of(frame.wood(),terrain.materials);
+        var woods=Woods.of(frame,terrain.materials);
+        var stone=new Stone(frame.stone(),terrain.materials,terrain.level.getSeed());
+        var drawing=SiteDrawing.byPosition(parts);
         var level=terrain.level;
         // Validate first: the posts stand on the ground, and nothing but plants stands where the board goes.
         var grounds=new HashMap<Point,Integer>();
@@ -798,7 +910,7 @@ final class RoadSites {
             Point p=frame.point(part.u(),part.v());
             if (!terrain.owns(p) || terrain.protectedAt(p,y-1,y+5,true)) { refused(frame,"structure"); return; }
             int from=y+part.h();
-            if (part.piece()!=Piece.SIGN) {
+            if (!overhead(part)) {
                 var ground=terrain.column(p);
                 if (!ground.valid() || ground.water() || ground.sea() || Math.abs(ground.y()-y)>1) { refused(frame,"ground"); return; }
                 grounds.put(p,ground.y());
@@ -806,7 +918,7 @@ final class RoadSites {
             }
             for (int h=from;h<=y+part.h();h++) {
                 var old=level.getBlockState(new BlockPos(p.x(),h,p.z()));
-                if (!old.isAir() && (!RoadBlocks.canClear(old) || old.is(BlockTags.LOGS) || old.hasBlockEntity())) { refused(frame,"blocked"); return; }
+                if (!old.isAir() && (!RoadBlocks.canClear(old) || old.is(BlockTags.LOGS) || RoadCompat.hasBlockEntity(old))) { refused(frame,"blocked"); return; }
             }
         }
         for (var entry:grounds.entrySet()) {
@@ -819,15 +931,15 @@ final class RoadSites {
         }
         for (var part:parts) {
             Point p=frame.point(part.u(),part.v());
-            if (part.piece()==Piece.POST && part.h()==1)
-                for (int h=grounds.get(p)+1;h<y+1;h++) level.setBlock(new BlockPos(p.x(),h,p.z()),timber.post(),2);
+            if ((part.piece()==Piece.POST || part.piece()==Piece.DRESSED || part.piece()==Piece.STONE_STAIRS) && part.h()==1)
+                for (int h=grounds.get(p)+1;h<y+1;h++) {
+                    BlockState base=part.piece()==Piece.POST?woods.frame().post():stone.footing(p,h);
+                    level.setBlock(new BlockPos(p.x(),h,p.z()),base,2);
+                }
             if (part.piece()==Piece.SIGN) continue;
-            BlockState state=switch (part.piece()) {
-                case POST -> timber.post();
-                case PLANKS -> timber.planks();
-                default -> timber.slab();
-            };
-            terrain.level.setBlock(new BlockPos(p.x(),y+part.h(),p.z()),state,2);
+            // Use the same rotated pieces as the site drawings, including the braces and the lamp.
+            BlockState block=state(frame,part,drawing,stone,woods,terrain.materials,terrain.network.tfc,p);
+            if (block!=null) level.setBlock(new BlockPos(p.x(),y+part.h(),p.z()),block,2);
         }
         for (int i=0,n=0;i<parts.size();i++) {
             var part=parts.get(i);
@@ -867,7 +979,7 @@ final class RoadSites {
     }
 
     /** One wood's building parts, looked up by id, so a wood a version lacks falls back to spruce. */
-    private record Timber(Block boards,Block stairs,Block halfSlab,Block fence,Block log,Block stripped,Block door,Block sign) {
+    private record Timber(Block boards,Block stairs,Block halfSlab,Block fence,Block log,Block stripped,Block door,Block sign,Block trapdoor) {
         static Timber of(String wood,RoadMaterials palette) {
             // TerraFirmaCraft has spruce stairs, slabs, fences and stripped logs among its road materials.
             if (!palette.usesLanterns()) wood="spruce";
@@ -878,9 +990,9 @@ final class RoadSites {
         private static Timber lookup(String w) {
             Block planks=BlockIds.block(w+"_planks"),stairs=BlockIds.block(w+"_stairs"),slab=BlockIds.block(w+"_slab");
             Block fence=BlockIds.block(w+"_fence"),log=BlockIds.block(w+"_log"),stripped=BlockIds.block("stripped_"+w+"_log");
-            Block door=BlockIds.block(w+"_door"),sign=BlockIds.block(w+"_wall_sign");
-            if (planks==null || stairs==null || slab==null || fence==null || log==null || stripped==null || door==null || sign==null) return null;
-            return new Timber(planks,stairs,slab,fence,log,stripped,door,sign);
+            Block door=BlockIds.block(w+"_door"),sign=BlockIds.block(w+"_wall_sign"),trapdoor=BlockIds.block(w+"_trapdoor");
+            if (planks==null || stairs==null || slab==null || fence==null || log==null || stripped==null || door==null || sign==null || trapdoor==null) return null;
+            return new Timber(planks,stairs,slab,fence,log,stripped,door,sign,trapdoor);
         }
 
         BlockState planks() { return boards.defaultBlockState(); }
@@ -888,6 +1000,27 @@ final class RoadSites {
         BlockState post() { return stripped.defaultBlockState(); }
         BlockState wallSign() { return sign.defaultBlockState(); }
     }
+
+    /**
+     * The woods of one building in their roles: the wall planks, the frame (posts, beams, sills, shutters) and the
+     * roof. A building of 0.6.1 uses one wood for all three. A framed building of the building guide sets a frame two
+     * shades from its planks and a roof darker than its walls: a dark wood frames a light wall, spruce frames a dark
+     * one, and dark oak planks give way to spruce, so a dark oak country builds spruce walls in a dark oak frame.
+     */
+    private record Woods(Timber wall,Timber frame,Timber roof) {
+        static Woods of(Site site,RoadMaterials palette) {
+            var one=Timber.of(site.wood(),palette);
+            if (!site.framed()) return new Woods(one,one,one);
+            String w=site.wood();
+            String wall=w.equals("dark_oak")?"spruce":w;
+            String frame=switch (wall) { case "oak", "birch" -> "spruce"; default -> "dark_oak"; };
+            String roof=switch (wall) { case "acacia", "jungle", "birch" -> "spruce"; default -> "dark_oak"; };
+            if (wall.equals("birch")) roof="dark_oak";
+            return new Woods(Timber.of(wall,palette),Timber.of(frame,palette),Timber.of(roof,palette));
+        }
+    }
+
+    private static final String[] POTTED={"potted_poppy","potted_dandelion","potted_red_tulip","potted_blue_orchid","potted_fern","potted_azure_bluet"};
 
     private static <T extends Comparable<T>,V extends T> BlockState with(BlockState state,Property<T> property,V value) {
         return state.hasProperty(property)?state.setValue(property,value):state;
@@ -945,6 +1078,7 @@ final class RoadSites {
         }
         var stone=new Stone(site.stone(),palette,level.getSeed());
         var timber=Timber.of(site.wood(),palette);
+        var woods=Woods.of(site,palette);
         var pos=new BlockPos.MutableBlockPos();
         // Clear the site, then bring every column that carries something at its level up to it: a stone footing under
         // a floor, the column's own ground under a post or a barrel. An eave over the yard leaves the ground alone.
@@ -960,7 +1094,14 @@ final class RoadSites {
             }
             if (!carried) continue;
             if (bottom==0) {
-                for (int h=ground+1;h<y;h++) put(chunk,pos.set(p.x(),h,p.z()),stone.footing(p,h),palette);
+                // On a slope the downhill side can expose three courses. Tie the top
+                // course to the sill and carry dressed corners down to the bank.
+                boolean plinth=site.kind()==Kind.INN && site.framed();
+                for (int h=ground+1;h<y;h++) {
+                    var base=plinth && (h==y-1 || Math.abs((int)(column>>32))==4)
+                            ?stone.block(Piece.DRESSED,p,h):stone.footing(p,h);
+                    put(chunk,pos.set(p.x(),h,p.z()),base,palette);
+                }
                 continue;
             }
             var earth=chunk.getBlockState(pos.set(p.x(),ground,p.z()));
@@ -970,7 +1111,7 @@ final class RoadSites {
             if (part.yard()) continue;
             Point p=site.point(part.u(),part.v());
             pos.set(p.x(),y+part.h(),p.z());
-            var state=state(site,part,drawing,stone,timber,palette,tfc,p);
+            var state=state(site,part,drawing,stone,woods,palette,tfc,p);
             if (state==null) continue;
             if (part.piece()==Piece.WATER) {
                 // A well's water rests on stone, so it cannot run off through a cave below.
@@ -981,11 +1122,39 @@ final class RoadSites {
                 continue;
             }
             put(chunk,pos,state,palette);
-            if (state.hasBlockEntity()) entity(chunk,pos);
+            if (RoadCompat.hasBlockEntity(state)) entity(chunk,pos);
         }
         for (var part:parts) if (part.yard()) yard(level,chunk,site,part,drawing,stone,timber,palette,tfc);
+        if (site.framed()) {
+            // A leaf removed to fit a roof can have supported the vine over the
+            // next, lower eave. Test its actual attachment after all roof blocks exist.
+            for (long column:tops.keySet()) {
+                int height=tops.get(column);
+                if (height<3) continue;
+                Point p=site.point((int)(column>>32),(int)column);
+                trimVine(level,chunk,new BlockPos(p.x(),y+height+1,p.z()));
+            }
+        }
         RoadGame.markUnsaved(chunk);
         return true;
+    }
+
+    private static void trimVine(ServerLevel level,ChunkAccess chunk,BlockPos pos) {
+        var vine=chunk.getBlockState(pos);
+        if (!vine.is(Blocks.VINE)) return;
+        var above=pos.above();
+        var hanger=chunk.getBlockState(above);
+        if (hanger.is(Blocks.VINE) || vine.getValue(BlockStateProperties.UP)
+                && hanger.isFaceSturdy(level,above,Direction.DOWN)) return;
+        for (var d:Direction.Plane.HORIZONTAL) {
+            if (!vine.getValue(connection(d))) continue;
+            var at=pos.relative(d);
+            // The next chunk might still be generating. Leave its boundary alone.
+            if ((at.getX()>>4)!=(pos.getX()>>4) || (at.getZ()>>4)!=(pos.getZ()>>4)) return;
+            var support=chunk.getBlockState(at);
+            if (support.is(BlockTags.LEAVES) || support.isFaceSturdy(level,at,d.getOpposite())) return;
+        }
+        RoadGame.setBlock(chunk,pos,Blocks.AIR.defaultBlockState());
     }
 
     /**
@@ -997,8 +1166,8 @@ final class RoadSites {
         if ((p.x()>>4)!=RoadGame.chunkX(chunk.getPos()) || (p.z()>>4)!=RoadGame.chunkZ(chunk.getPos())) return Integer.MIN_VALUE;
         var pos=new BlockPos.MutableBlockPos(p.x(),y+top+1,p.z());
         for (int h=y+top+1;h>=y-3;h--) {
-            var state=chunk.getBlockState(pos.setY(h));
-            if (state.hasBlockEntity() || !state.getFluidState().isEmpty() || state.is(BlockTags.LOGS)) return Integer.MIN_VALUE;
+            var state=chunk.getBlockState(RoadCompat.atY(pos, h));
+            if (RoadCompat.hasBlockEntity(state) || !state.getFluidState().isEmpty() || state.is(BlockTags.LOGS)) return Integer.MIN_VALUE;
             if (RoadBlocks.softCover(state) || state.is(BlockTags.LEAVES)) continue;
             if (h>y+1 || !state.is(RoadBlocks.GROUND) || state.is(RoadBlocks.ICE) || state.is(BlockTags.ICE)) return Integer.MIN_VALUE;
             if (h==y+1) continue;
@@ -1031,13 +1200,13 @@ final class RoadSites {
         switch (part.piece()) {
             case LEAD -> {
                 if (!surface.is(Blocks.GRASS_BLOCK) && !surface.is(Blocks.PODZOL) || !clearAbove(chunk,floor,2)) return;
-                var path=palette.state(Blocks.DIRT_PATH.defaultBlockState());
+                var path=palette.state(RoadCompat.DIRT_PATH.defaultBlockState());
                 RoadGame.setBlock(chunk,floor,RoadMaterials.withSoil(path,RoadMaterials.soil(surface)));
             }
             case PATH -> {
                 if (!RoadBlocks.softVerge(surface)) return;
                 clearAbove(chunk,floor,2);
-                var path=palette.state(Blocks.DIRT_PATH.defaultBlockState());
+                var path=palette.state(RoadCompat.DIRT_PATH.defaultBlockState());
                 RoadGame.setBlock(chunk,floor,RoadMaterials.withSoil(path,RoadMaterials.soil(surface)));
             }
             case DOORSTEP -> {
@@ -1047,10 +1216,10 @@ final class RoadSites {
                     ground=y-1;
                 }
                 if (ground==y-1) {
-                    var step=with(stone.block(Piece.STONE_STAIRS,p,y),BlockStateProperties.HORIZONTAL_FACING,site.direction(part.facing()));
+                    var step=with(stone.block(site.framed()?Piece.DRESSED_STAIRS:Piece.STONE_STAIRS,p,y),BlockStateProperties.HORIZONTAL_FACING,site.direction(part.facing()));
                     put(chunk,new BlockPos(p.x(),y,p.z()),step,palette);
                 } else if (RoadBlocks.softVerge(surface)) {
-                    var path=palette.state(Blocks.DIRT_PATH.defaultBlockState());
+                    var path=palette.state(RoadCompat.DIRT_PATH.defaultBlockState());
                     RoadGame.setBlock(chunk,floor,RoadMaterials.withSoil(path,RoadMaterials.soil(surface)));
                 }
             }
@@ -1110,8 +1279,8 @@ final class RoadSites {
     private static int yardGround(ServerLevel level,ChunkAccess chunk,Point p,int y) {
         var pos=new BlockPos.MutableBlockPos(p.x(),y+3,p.z());
         for (int h=y+3;h>=y-4;h--) {
-            var state=chunk.getBlockState(pos.setY(h));
-            if (state.hasBlockEntity() || !state.getFluidState().isEmpty() || state.is(BlockTags.LOGS)) return Integer.MIN_VALUE;
+            var state=chunk.getBlockState(RoadCompat.atY(pos, h));
+            if (RoadCompat.hasBlockEntity(state) || !state.getFluidState().isEmpty() || state.is(BlockTags.LOGS)) return Integer.MIN_VALUE;
             if (RoadBlocks.softCover(state) || state.is(BlockTags.LEAVES)) continue;
             return state.is(RoadBlocks.GROUND) && state.isFaceSturdy(level,pos,Direction.UP)?h:Integer.MIN_VALUE;
         }
@@ -1137,17 +1306,32 @@ final class RoadSites {
     }
 
     /** The block of one part, turned and joined to its neighbours, or null where this world has no block for it. */
-    private static BlockState state(Site site,Part part,Map<Long,Part> drawing,Stone stone,Timber timber,RoadMaterials palette,boolean tfc,Point p) {
+    private static BlockState state(Site site,Part part,Map<Long,Part> drawing,Stone stone,Woods woods,RoadMaterials palette,boolean tfc,Point p) {
         int y=site.y()+part.h();
         var facing=site.direction(part.facing());
+        var timber=woods.wall();
         BlockState state=switch (part.piece()) {
             case STONE, DRESSED, STONE_WALL, STONE_SLAB, STONE_STAIRS, DRESSED_STAIRS, DRESSED_SLAB, CHIMNEY -> stone.block(part.piece(),p,y);
             case FLOOR, PLANKS -> timber.planks();
-            case POST -> timber.post();
-            case BEAM -> with(timber.post(),BlockStateProperties.AXIS,facing.getAxis());
+            case POST -> woods.frame().post();
+            case BEAM -> with(woods.frame().post(),BlockStateProperties.AXIS,facing.getAxis());
             case FENCE -> timber.fence.defaultBlockState();
-            case ROOF, SEAT -> timber.stairs.defaultBlockState();
-            case ROOF_SLAB -> timber.slab();
+            case SEAT -> timber.stairs.defaultBlockState();
+            case ROOF -> woods.roof().stairs.defaultBlockState();
+            case ROOF_FIELD -> (woods.frame().stairs==woods.roof().stairs
+                    ?Blocks.SPRUCE_STAIRS:woods.frame().stairs).defaultBlockState();
+            case ROOF_SLAB -> woods.roof().slab();
+            case ROOF_UNDER -> with(woods.roof().stairs.defaultBlockState(),BlockStateProperties.HALF,Half.TOP);
+            case ROOF_PLANKS -> woods.roof().planks();
+            case SILL -> with(woods.frame().stairs.defaultBlockState(),BlockStateProperties.HALF,Half.TOP);
+            // An open trapdoor lies against the side away from its facing: facing out, it lies flat on the wall.
+            case SHUTTER -> with(with(woods.frame().trapdoor.defaultBlockState(),BlockStateProperties.OPEN,true),BlockStateProperties.HALF,Half.TOP);
+            case CHAIN -> {
+                Block chain=BlockIds.first("minecraft:iron_chain","minecraft:chain");
+                yield chain==null?null:chain.defaultBlockState();
+            }
+            case POT -> BlockIds.state(POTTED[roll(site.front().x()*13L+site.front().z(),site.y(),11,POTTED.length)]);
+            case SIGN -> woods.frame().wallSign();
             case WINDOW -> Blocks.GLASS_PANE.defaultBlockState();
             case DOOR_LOW, DOOR_HIGH -> with(with(timber.door.defaultBlockState(),BlockStateProperties.DOUBLE_BLOCK_HALF,
                     part.piece()==Piece.DOOR_LOW?DoubleBlockHalf.LOWER:DoubleBlockHalf.UPPER),BlockStateProperties.DOOR_HINGE,DoorHingeSide.LEFT);
@@ -1160,9 +1344,17 @@ final class RoadSites {
             case LANTERN, HANGING_LANTERN -> tfc?null:with(Blocks.LANTERN.defaultBlockState(),BlockStateProperties.HANGING,part.piece()==Piece.HANGING_LANTERN);
             case CAMPFIRE -> with(Blocks.CAMPFIRE.defaultBlockState(),BlockStateProperties.LIT,true);
             case HAY -> Blocks.HAY_BLOCK.defaultBlockState();
-            case CANDLE -> tfc?null:with(with(Blocks.CANDLE.defaultBlockState(),BlockStateProperties.CANDLES,1+(site.variant()>>2&1)+(roll(p.x(),p.z(),y,2))),
-                    BlockStateProperties.LIT,true);
-            case CLOTH -> BlockIds.state(CLOTH[Math.floorMod(site.variant(),CLOTH.length)]+"_wool");
+            // In a TFC shrine the niche holds an offering slab of the local rock.
+            case CANDLE -> {
+                if (tfc) yield site.framed()?stone.block(Piece.DRESSED_SLAB,p,y):null;
+                yield RoadCompat.candles(1+(site.variant()>>2&1)+(roll(p.x(),p.z(),y,2)));
+            }
+            case CLOTH -> BlockIds.state(site.canvas()+"_wool");
+            case CLOTH_STRIPE -> {
+                // White stripes on a coloured awning; red ones where the awning is pale.
+                String cloth=site.canvas();
+                yield BlockIds.state(cloth.equals("white") || cloth.equals("light_gray") || cloth.equals("yellow")?"red_wool":"white_wool");
+            }
             case STABLE_FLOOR -> Blocks.COARSE_DIRT.defaultBlockState();
             case HEARTH -> roll(p.x()*7L,p.z(),y,3)==0?stone.block(Piece.STONE,p,y):Blocks.GRAVEL.defaultBlockState();
             case WATER -> Blocks.WATER.defaultBlockState();
@@ -1171,8 +1363,9 @@ final class RoadSites {
         if (state==null) return null;
         // Stairs and other turned blocks face the way the drawing says.
         if (part.facing()!=SiteDrawing.Facing.NONE && part.piece()!=Piece.BEAM) state=with(state,BlockStateProperties.HORIZONTAL_FACING,facing);
-        if (part.piece()==Piece.ROOF || part.piece()==Piece.SEAT || part.piece()==Piece.STONE_STAIRS || part.piece()==Piece.DRESSED_STAIRS)
+        if (part.piece()==Piece.ROOF || part.piece()==Piece.ROOF_FIELD || part.piece()==Piece.SEAT || part.piece()==Piece.STONE_STAIRS || part.piece()==Piece.DRESSED_STAIRS)
             state=with(state,BlockStateProperties.HALF,Half.BOTTOM);
+
         if (part.piece()==Piece.ROOF_SLAB || part.piece()==Piece.STONE_SLAB || part.piece()==Piece.DRESSED_SLAB)
             state=with(state,BlockStateProperties.SLAB_TYPE,SlabType.BOTTOM);
         // Fences, panes and walls join what the drawing puts beside them.

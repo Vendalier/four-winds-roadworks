@@ -185,13 +185,34 @@ final class RoadSurface {
         var palette=deckStone!=null?deckStone:terrain.materials;
         if (!palette.supports(paving)) paving=fallback(paving);
         var light=RoadMaterials.withSoil(palette.state(state(paving)),soil);
+        if (!vanilla && c.rise()==0 && c.headroom()==0 && way==Way.PLAIN && !c.edgeTile()
+                && grade>=GRAVELLED && RoadConfig.ROADS_AND_ROOFS.get()) light=palette.roadBlock(paving,light);
         terrain.level.setBlock(floor,light,2);
-        if (soil!=null && (paving==Blocks.DIRT_PATH || paving==Blocks.COARSE_DIRT
+        if (soil!=null && (paving==RoadCompat.DIRT_PATH || paving==Blocks.COARSE_DIRT
                 || paving==RoadGame.EARTH_STAIRS || paving==RoadGame.EARTH_SLAB)) {
             terrain.clearance.soilFinish(terrain.level,floor,ground.y(),light,light);
         }
+        // A broken line of litter or moss can reach the outer stones. Keep the wheel tracks,
+        // steps, junctions and the approaches to bridges clear. Snow and existing cover win.
+        if (vanilla && cover==null && way==Way.PLAIN && c.rise()==0 && c.headroom()==0
+                && grade>=GRAVELLED && grade<DRESSED_STONE && c.edgeTile() && !wheel && !c.junction()
+                && !sandy && !rows.imperial && deckStone==null) vergeCover();
         cover(floor);
         return true;
+    }
+
+    private void vergeCover() {
+        boolean damp=style==RoadStyle.WETLAND || style==RoadStyle.JUNGLE || style==RoadStyle.DEEP_FOREST;
+        if (!damp && style!=RoadStyle.TEMPERATE && style!=RoadStyle.CHERRY) return;
+        // Sample along one side, even where the width changes. Only query local settings for a patch.
+        int side=Integer.signum(offset);
+        int patch=field(salt+719*side,t,0,6,1);
+        if (patch<(damp?54:66)+(kept?7:0)) return;
+        int x=c.p().x(), z=c.p().z();
+        if (!RoadConfig.VERGE_DETAILS.at(x,z,x,z) || !RoadConfig.VERGE_PLANTS.at(x,z,x,z)) return;
+        var leaves=BlockIds.state("minecraft:leaf_litter");
+        if (leaves!=null && (!damp || patch<75)) cover=litter(leaves);
+        else cover=BlockIds.state("minecraft:moss_carpet");
     }
 
     private boolean sandCountry() { return style==RoadStyle.DESERT || style==RoadStyle.BADLANDS; }
@@ -258,7 +279,7 @@ final class RoadSurface {
             boolean bareRock=RoadBlocks.rockSurface(ground.state());
             if (sandy) paving=ground.state().is(Blocks.RED_SAND)?Blocks.RED_SAND:Blocks.SAND;
             else if (bareRock) paving=tread==Tread.GRAVEL?Blocks.GRAVEL:Blocks.COBBLESTONE;
-            else paving=tread==Tread.GRAVEL?Blocks.GRAVEL:tread==Tread.PATH?Blocks.DIRT_PATH:Blocks.COARSE_DIRT;
+            else paving=tread==Tread.GRAVEL?Blocks.GRAVEL:tread==Tread.PATH?RoadCompat.DIRT_PATH:Blocks.COARSE_DIRT;
             return;
         }
         grade=Math.max(level,GRAVELLED);
@@ -304,18 +325,18 @@ final class RoadSurface {
             if (age>62 && bare>(kept?82:72)) return Blocks.GRAVEL;
             if (mend>84) return wall==RegionCharacter.Wall.STONE_BRICK?Blocks.STONE_BRICKS:area.kerb().block();
             if (sett<9+moss || rock && sett<20+moss) return Blocks.MOSSY_COBBLESTONE;
-            return area.kerb()==RegionCharacter.Kerb.COBBLED_DEEPSLATE && sett>=60?Blocks.COBBLED_DEEPSLATE:Blocks.COBBLESTONE;
+            return area.kerb()==RegionCharacter.Kerb.COBBLED_DEEPSLATE && sett>=60?RoadCompat.COBBLED_DEEPSLATE:Blocks.COBBLESTONE;
         }
         // Gravel lies over earth. Where it has worn through, the earth shows in a bare blotch, trodden smooth at
         // its heart, and here and there a hole has been filled with a cobble. Nothing lines up along the road.
         boolean lane=c.route().width()<5;
         int worn=bare+(age-50)/4+(kept?-10:overgrown?8:0);
-        if (worn>86) return Blocks.DIRT_PATH;
+        if (worn>86) return RoadCompat.DIRT_PATH;
         if (worn>(c.edgeTile()?52:68)) return Blocks.COARSE_DIRT;
         if (c.edgeTile()) return !lane && mend>82?Blocks.MOSSY_COBBLESTONE:Blocks.GRAVEL;
         if (lane) return mend>84 && sett<60?Blocks.COBBLESTONE:Blocks.GRAVEL;
         // A main road is metalled: broken stone packed into the gravel, thickest where it was last mended.
-        return mend>58?(sett<14?Blocks.TUFF:Blocks.COBBLESTONE):Blocks.GRAVEL;
+        return mend>58?(sett<14?RoadCompat.TUFF:Blocks.COBBLESTONE):Blocks.GRAVEL;
     }
 
     // Sand country paves in its own stone: cut sandstone kerbs and sandstone setts, dressed sandstone by the bridges.
@@ -366,8 +387,8 @@ final class RoadSurface {
             int g=roll(salt+379,t,offset,100);
             Block mud=BlockIds.block("minecraft:mud"),packed=BlockIds.block("minecraft:packed_mud");
             if (g<55) paving=mud!=null?mud:Blocks.COARSE_DIRT;
-            else if (g<68) paving=packed!=null?packed:Blocks.ROOTED_DIRT;
-            else if (g<84) paving=Blocks.MOSS_BLOCK;
+            else if (g<68) paving=packed!=null?packed:RoadCompat.ROOTED_DIRT;
+            else if (g<84) paving=RoadCompat.MOSS_BLOCK;
             else paving=Blocks.COARSE_DIRT;
             return;
         }
@@ -384,7 +405,7 @@ final class RoadSurface {
         }
         paving=log;
         crossLog=true;
-        if (blotch(salt+397,t,offset)>82) cover=Blocks.MOSS_CARPET.defaultBlockState();
+        if (blotch(salt+397,t,offset)>82) cover=RoadCompat.MOSS_CARPET.defaultBlockState();
     }
 
     private boolean mangroveGround() {
@@ -401,7 +422,7 @@ final class RoadSurface {
         boolean meadow=RoadBlocks.turf(c.ground().state());
         if (rut) {
             boolean deep=field(salt+317,t,offset>leftRut?1:0,9,1)>40;
-            paving=deep?Blocks.DIRT_PATH:blotch(salt+319,t,offset)>55?Blocks.ROOTED_DIRT:Blocks.COARSE_DIRT;
+            paving=deep?RoadCompat.DIRT_PATH:blotch(salt+319,t,offset)>55?RoadCompat.ROOTED_DIRT:Blocks.COARSE_DIRT;
             return;
         }
         if (between || !straight && !c.edgeTile() && blotch(salt+323,t,offset)>70) {
@@ -411,7 +432,7 @@ final class RoadSurface {
         }
         int v=blotch(salt+327,t,offset);
         if (c.edgeTile() && v<22 && meadow && c.ground().y()==c.y()) { keepTurf(45); return; }
-        paving=v>78?Blocks.DIRT_PATH:v>40?Blocks.COARSE_DIRT:v>22?Blocks.ROOTED_DIRT:Blocks.COARSE_DIRT;
+        paving=v>78?RoadCompat.DIRT_PATH:v>40?Blocks.COARSE_DIRT:v>22?RoadCompat.ROOTED_DIRT:Blocks.COARSE_DIRT;
     }
 
     // A forest ride: the outer tiles are forest floor, so the trodden part between them is one cart wide, with roots
@@ -419,15 +440,15 @@ final class RoadSurface {
     private void forest(int level,boolean worn,Tread tread,boolean stoneBed,boolean sandy,boolean wheel,int patch,int age) {
         if (outer()) {
             int v=blotch(salt+337,t,offset);
-            paving=v<40?Blocks.PODZOL:v<62?Blocks.COARSE_DIRT:v<84?Blocks.MOSS_BLOCK:Blocks.ROOTED_DIRT;
+            paving=v<40?Blocks.PODZOL:v<62?Blocks.COARSE_DIRT:v<84?RoadCompat.MOSS_BLOCK:RoadCompat.ROOTED_DIRT;
             var litter=BlockIds.state("minecraft:leaf_litter");
             if (litter!=null && blotch(salt+341,t,offset)>45) cover=litter(litter);
             return;
         }
         trodden(level,worn,tread,stoneBed,sandy,wheel,patch,age);
         if (turf || paving==null) return;
-        if (blotch(salt+343,t,offset)>84) paving=Blocks.ROOTED_DIRT;
-        else if (blotch(salt+347,t,offset)>88) paving=Blocks.MOSS_BLOCK;
+        if (blotch(salt+343,t,offset)>84) paving=RoadCompat.ROOTED_DIRT;
+        else if (blotch(salt+347,t,offset)>88) paving=RoadCompat.MOSS_BLOCK;
     }
 
     // A jungle trail: as narrow as a forest ride, moss and mossy stones over everything.
@@ -435,12 +456,12 @@ final class RoadSurface {
         if (outer()) {
             int v=blotch(salt+351,t,offset);
             if (v>=35 && v<60 && RoadBlocks.turf(c.ground().state())) { keepTurf(40); return; }
-            paving=v<35?Blocks.MOSS_BLOCK:v<85?Blocks.COARSE_DIRT:Blocks.MOSSY_COBBLESTONE;
+            paving=v<35?RoadCompat.MOSS_BLOCK:v<85?Blocks.COARSE_DIRT:Blocks.MOSSY_COBBLESTONE;
             return;
         }
         trodden(level,worn,tread,stoneBed,sandy,wheel,patch,age);
         if (turf || paving==null) return;
-        if (blotch(salt+353,t,offset)>80) paving=Blocks.MOSS_BLOCK;
+        if (blotch(salt+353,t,offset)>80) paving=RoadCompat.MOSS_BLOCK;
         else if (blotch(salt+359,t,offset)>90) paving=Blocks.MOSSY_COBBLESTONE;
     }
 
@@ -455,7 +476,7 @@ final class RoadSurface {
             if (tread==Tread.TURF && RoadBlocks.turf(c.ground().state())) { keepTurf(overgrown?45:0); return; }
             boolean bareRock=RoadBlocks.rockSurface(c.ground().state());
             if (bareRock) paving=tread==Tread.GRAVEL?Blocks.GRAVEL:Blocks.COBBLESTONE;
-            else paving=tread==Tread.GRAVEL?Blocks.GRAVEL:tread==Tread.PATH?Blocks.DIRT_PATH:Blocks.COARSE_DIRT;
+            else paving=tread==Tread.GRAVEL?Blocks.GRAVEL:tread==Tread.PATH?RoadCompat.DIRT_PATH:Blocks.COARSE_DIRT;
             return;
         }
         grade=Math.max(level,GRAVELLED);
@@ -479,7 +500,7 @@ final class RoadSurface {
         if (!stone) {
             if (RoadBlocks.turf(c.ground().state())) { keepTurf(45); return; }
             int g=blotch(salt+413,t,offset);
-            paving=g<40?Blocks.MOSS_BLOCK:Blocks.COARSE_DIRT;
+            paving=g<40?RoadCompat.MOSS_BLOCK:Blocks.COARSE_DIRT;
             return;
         }
         int r=roll(salt+417,Math.floorDiv(t+Math.floorMod(offset,2),2),offset,100);
@@ -490,7 +511,7 @@ final class RoadSurface {
             if (slab!=null) block=slab;
         }
         paving=block;
-        if (blotch(salt+421,t,offset)>78) cover=Blocks.MOSS_CARPET.defaultBlockState();
+        if (blotch(salt+421,t,offset)>78) cover=RoadCompat.MOSS_CARPET.defaultBlockState();
     }
 
     // A step on a slope: today's flights of earth, setts and dressed stone, in sandstone in sand country and in old
@@ -513,8 +534,8 @@ final class RoadSurface {
             // Where the area lays cobbled deepslate the steps mix it in too, so the flights do not show as pale bands
             // between the darker level rows.
             boolean dark=!mossy && area.kerb()==RegionCharacter.Kerb.COBBLED_DEEPSLATE && roll(salt+233,t,offset,100)<55;
-            paving=landing?(mossy?Blocks.MOSSY_COBBLESTONE_SLAB:dark?Blocks.COBBLED_DEEPSLATE_SLAB:Blocks.COBBLESTONE_SLAB)
-                    :(mossy?Blocks.MOSSY_COBBLESTONE_STAIRS:dark?Blocks.COBBLED_DEEPSLATE_STAIRS:Blocks.COBBLESTONE_STAIRS);
+            paving=landing?(mossy?Blocks.MOSSY_COBBLESTONE_SLAB:dark?RoadCompat.COBBLED_DEEPSLATE_SLAB:Blocks.COBBLESTONE_SLAB)
+                    :(mossy?Blocks.MOSSY_COBBLESTONE_STAIRS:dark?RoadCompat.COBBLED_DEEPSLATE_STAIRS:Blocks.COBBLESTONE_STAIRS);
         }
         else paving=landing?RoadGame.EARTH_SLAB:RoadGame.EARTH_STAIRS;
     }
@@ -595,7 +616,7 @@ final class RoadSurface {
 
     /** True for what a styled road lays on top of its tiles, which the tidying before lighting keeps. */
     static boolean isCover(BlockState state) {
-        if (state.is(Blocks.SNOW) || state.is(Blocks.MOSS_CARPET) || state.is(RoadVersion.SHORT_GRASS) || state.is(Blocks.FERN)
+        if (state.is(Blocks.SNOW) || state.is(RoadCompat.MOSS_CARPET) || state.is(RoadVersion.SHORT_GRASS) || state.is(Blocks.FERN)
                 || state.is(BlockTags.SMALL_FLOWERS)) return true;
         var block=state.getBlock();
         return block==BlockIds.block("minecraft:leaf_litter") || block==BlockIds.block("minecraft:short_dry_grass");
@@ -622,9 +643,9 @@ final class RoadSurface {
         }
         if (block instanceof StairBlock) return Blocks.COBBLESTONE_STAIRS;
         if (block==Blocks.MOSSY_STONE_BRICK_SLAB) return Blocks.MOSSY_COBBLESTONE_SLAB;
-        if (block==Blocks.COBBLED_DEEPSLATE_SLAB) return Blocks.COBBLESTONE_SLAB;
+        if (block==RoadCompat.COBBLED_DEEPSLATE_SLAB) return Blocks.COBBLESTONE_SLAB;
         if (path.endsWith("_slab")) return Blocks.STONE_BRICK_SLAB;
-        if (block==Blocks.COBBLED_DEEPSLATE) return Blocks.COBBLESTONE;
+        if (block==RoadCompat.COBBLED_DEEPSLATE) return Blocks.COBBLESTONE;
         if (block==Blocks.MOSSY_COBBLESTONE || block==Blocks.MOSSY_STONE_BRICKS || block==Blocks.CRACKED_STONE_BRICKS) return Blocks.COBBLESTONE;
         if (path.contains("log")) return Blocks.OAK_LOG;
         if (block.defaultBlockState().is(BlockTags.SAND)) return Blocks.SAND;

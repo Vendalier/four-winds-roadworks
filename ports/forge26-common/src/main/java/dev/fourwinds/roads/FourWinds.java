@@ -1,6 +1,7 @@
 package dev.fourwinds.roads;
 
 import com.mojang.serialization.MapCodec;
+import dev.fourwinds.roads.client.SettingsEvents;
 import dev.fourwinds.roads.client.WaypostModels;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -33,7 +34,10 @@ public final class FourWinds {
                 DeferredRegister.create(ForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS, ID);
         modifiers.register("overworld_roads", () -> RoadsModifier.CODEC);
         modifiers.register(context.getModBusGroup());
-        if (FMLEnvironment.dist.isClient()) WaypostModels.register();
+        if (FMLEnvironment.dist.isClient()) {
+            WaypostModels.register();
+            SettingsEvents.register(context);
+        }
         // The road's fields travel with the chunk's own data; see ChunkDataMixin.
         ChunkEvent.Load.BUS.addListener(event -> {
             if (event.getLevel() instanceof ServerLevel) RoadClearance.discardLegacy(event.getChunk());

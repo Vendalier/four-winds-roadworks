@@ -1,0 +1,144 @@
+{
+  "nav": {
+    "home": "Start",
+    "tools": "Ubijaki",
+    "roads": "Drogi",
+    "mods": "Zgodność",
+    "editor": "Edytor dróg",
+    "install": "Instalacja"
+  },
+  "ui": {
+    "get": "Pobierz",
+    "watch": "Zobacz w grze",
+    "language": "Język",
+    "search": "Szukaj w poradniku",
+    "empty": "Brak wyników. Skróć zapytanie.",
+    "close": "Zamknij",
+    "gallery": "Galeria",
+    "menu": "Menu",
+    "guide": "Poradnik gracza",
+    "issue": "Zgłoś błąd"
+  },
+  "field": {
+    "tool": "Narzędzie",
+    "surface": "Nawierzchnia",
+    "length": "Długość",
+    "width": "Szerokość",
+    "material": "Materiał",
+    "blocks": "bloki",
+    "recipe": "Receptury",
+    "version": "Wersja gry",
+    "loader": "Loader",
+    "estimate": "Szacowane zużycie"
+  },
+  "title": {
+    "home": "Mod do Minecrafta do budowy dróg i łączenia wiosek",
+    "tools": "Buduj drogi w trakcie marszu",
+    "roads": "Drogi między wioskami w Minecrafcie",
+    "mods": "Paczki modów i zgodność",
+    "editor": "Zaplanuj drogi na mapie",
+    "install": "Pobierz i zainstaluj Four Winds Roadworks"
+  },
+  "lead": {
+    "home": "Z ubijakiem w ręku wybrukujesz całą ulicę za jednym przejściem. Four Winds wytycza też drogi między wioskami w Minecrafcie, stawia mosty, drogowskazy i przydrożne zajazdy.",
+    "tools": "Ubijak układa całą szerokość drogi za jednym przejściem. Połącz bazę z wioską albo wybrukuj główną ulicę.",
+    "roads": "Podczas generowania świata Four Winds łączy wioski i skrzyżowania. Ścieżki prowadzą do świątyń, posterunków i chat wiedźm.",
+    "mods": "Które budowle zyskują dojazd, jak biom wpływa na nawierzchnię i jak zarządzać budową na serwerze.",
+    "editor": "Obejrzyj teren wokół miejsca odrodzenia. Dodaj drogę do przyszłej bazy lub usuń trasę przed utworzeniem świata.",
+    "install": "Wybierz wersję Minecraft Java Edition i loader. Linki pobierają oficjalne pliki JAR z GitHuba."
+  },
+  "shot": {
+    "cairn": "Kopczyk kamieni na sawannie",
+    "bridge": "Kamienny most nad rzeką",
+    "gate": "Droga przy bramie wioski",
+    "inn": "Zajazd o zmierzchu",
+    "walk": "Żelazny ubijak układa bruk na łące",
+    "surfaces": "Od lewej kamienne cegły, bruk, żwir i ziemia",
+    "map": "Sieć dróg w zapisanym świecie",
+    "plan": "Edytor dróg przed utworzeniem świata"
+  },
+  "build": {
+    "use": "Miej materiał w ekwipunku. Kliknij prawym przyciskiem myszy z ubijakiem w dłoni, przejdź trasę i kliknij ponownie. Droga skręca razem z tobą.",
+    "upgrade": "Przejdź ścieżką do farmy z żelaznym ubijakiem i kostką brukową, żeby ją poszerzyć i wybrukować. Możesz ulepszać drogi zrobione słabszym ubijakiem.",
+    "terrain": "Domyślnie ubijak podąża za rzeźbą terenu i omija pola uprawne, uliczki wiosek oraz wygenerowane drogi. Żelazny i diamentowy działają też na naturalnej skale.",
+    "repair": "Naprawiaj narzędzie na kowadle materiałem użytym do budowy. Obsługuje zaklęcia Niezniszczalność i Naprawa.",
+    "cost": "W trybie przetrwania domyślnie zużywasz jedną sztukę na blok. Szacunek dotyczy prostego odcinka. Zakręty i wzniesienia zmieniają zużycie.",
+    "pack": "Plecak brukarza mieści dziewięć stosów. Najpierw zużywasz materiał spoza plecaka."
+  },
+  "craft": {
+    "tool": "Patyk pośrodku i drugi pod nim. Nad środkiem i po jego obu stronach połóż kłody, bruk, sztabki żelaza lub diamenty.",
+    "roadbed": "Połącz ziemię, piasek i żwir.",
+    "setts": "Dwa bloki bruku nad dwiema porcjami podsypki.",
+    "bricks": "Dwie kamienne cegły nad dwiema kostkami brukowymi.",
+    "pack": "Nici w górnych rogach, skóra w sześciu pozostałych polach na brzegu. Środek zostaw pusty."
+  },
+  "trip": {
+    "signs": "Drogowskazy pokazują cele i odległości w blokach. Węższe drogi prowadzą do wiosek, szersze łączą odległe skrzyżowania.",
+    "style": "Drogi omijają jeziora i wspinają się serpentynami. Szukaj kłód na bagnach, kolein z piaskowca na pustyni i tyczek w śniegu.",
+    "stops": "Na skrzyżowaniu możesz trafić na studnię, na długiej trasie na zajazd ze stajnią, a na zwężeniu rzeki na drewniany lub kamienny most.",
+    "speed": "Na wygenerowanych drogach poruszasz się domyślnie o 15% szybciej pieszo i konno. Premia omija uliczki wiosek, drogi z ubijaków i trasy sprzed 0.4.0.",
+    "legacy": "Nowe światy od wersji 1.16.5 korzystają z pełnej sieci dróg. Istniejące światy na 1.16.5 zachowują poprzedni układ.",
+    "config": "Aby korzystać wyłącznie z ubijaków, ustaw roads=false przed utworzeniem świata. Opcja roadSpeedBonus=0 wyłącza premię."
+  },
+  "setup": {
+    "choose": "Sprawdź wersję gry i loader. Przed aktualizacją zrób kopię świata.",
+    "install": "Umieść JAR w folderze mods profilu, usuń starsze kopie moda i uruchom ten profil.",
+    "fabric": "Fabric od 1.16.5 wymaga też odpowiedniej wersji Fabric API.",
+    "save": "Budować możesz od razu. Automatyczne drogi pojawiają się tylko w nowo generowanych chunkach głównego świata. Wyjdź poza odwiedzone obszary.",
+    "server": "Zainstaluj tę samą wersję na serwerze i u wszystkich graczy. Legacy Fabric 1.12.2 nie zawiera ubijaków.",
+    "help": "Jeśli gra się nie uruchamia, sprawdź zależności. Dołącz do zgłoszenia wersję gry, loader i dziennik uruchamiania."
+  },
+  "compat": {
+    "places": "Drogi mogą sięgać wiosek z Towns and Towers i tawern z Dungeons and Taverns, jeśli powstaną blisko sieci.",
+    "biomes": "Z Terralith i Biomes O’ Plenty biom wpływa na nawierzchnię. Trasy uwzględniają teren z Tectonic.",
+    "tfc": "W TerraFirmaCraft nie ma standardowych wiosek. Szukaj dróg między skrzyżowaniami i budowlami innych modów.",
+    "via": "Via Romana pozwala szybko podróżować po drogach z ubijaka. Starsza wersja Forge 1.19.2 rozpoznaje głównie utwardzone drogi główne.",
+    "packs": "Możesz dołączać mod do paczek. W obsługiwanych wersjach dodaj osady, punkty orientacyjne i ruiny za pomocą tych tagów struktur.",
+    "server": "Ubijaki przestrzegają uprawnień do budowy. Operator może je zatrzymać poleceniem /fourwinds rammers off. Dziennik zapisuje autora każdego odcinka."
+  },
+  "preview": {
+    "status": "Edytor jest dostępny od Minecrafta 1.16.5. Obie wersje na 1.12.2 zachowują dawną sieć dróg.",
+    "route": "Naciśnij R i wybierz rodzaj drogi klawiszem 1, 2 lub 3. Wskaż dwa punkty na lądzie, w wioskach lub na drogach oddalone o 24–3200 bloków. Edytor poszuka trasy.",
+    "remove": "Naciśnij X i wybierz drogę do usunięcia. Ctrl+Z cofa zmianę, Ctrl+Y ją przywraca.",
+    "spawn": "Naciśnij P i kliknij na lądzie, aby przesunąć punkt odrodzenia. Home centruje na nim mapę.",
+    "export": "Ctrl+S zapisuje plik .roadplan. Skopiuj go do tego samego folderu na serwerze. Użyj tego samego ziarna, ustawień generowania i modów.",
+    "maps": "Wędrowny handlarz oraz kartograf od poziomu ucznia mogą sprzedawać mapy pobliskich dróg, również w niezbadanych okolicach.",
+    "signs": "Umieść tabliczkę nad patykiem. Nazwij drogowskaz na kowadle i użyj go, kucając, na bloku w domu. Postaw go na skrzyżowaniu, by wskazywał drogę powrotną."
+  },
+  "misc": {
+    "see": "Więcej",
+    "seed": "Ziarno świata",
+    "disclosure": "Stworzono z pomocą AI. Zdjęcia i film pochodzą z Minecrafta.",
+    "dev": "W przygotowaniu",
+    "copied": "Skopiowano",
+    "newfaq": "Czy serwer też potrzebuje moda?",
+    "oldfaq": "Czy mod działa w istniejącym świecie?",
+    "toolsfaq": "Czy mogę wyłączyć generowanie dróg?",
+    "release": "Aktualna wersja"
+  },
+  "story": {
+    "heading": "Od ścieżki po brukowaną ulicę",
+    "tools": "Z trzech kłód i dwóch patyków zrobisz drewniany ubijak. Przyda się do wytyczenia polnej ścieżki do kopalni. Gdy wzdłuż niej staną domy, przejdź nią jeszcze raz z żelaznym ubijakiem i kostką brukową. Ścieżka o szerokości trzech bloków zamieni się w brukowaną ulicę szeroką na pięć.",
+    "toolsMore": "Jak zrobić ubijak",
+    "roadsTitle": "Od wioski do wioski",
+    "roads": "Drogowskazy podają odległość do następnej wioski. Na długim trakcie możesz trafić na zajazd ze stajnią. A wąska ścieżka, która odbija w stronę bagien, może zaprowadzić cię prosto do chaty wiedźmy.",
+    "signpost": "Kartograf i koń przy drogowskazie na rozstaju dróg",
+    "roadsMore": "Dokąd prowadzą drogi",
+    "editorTitle": "Droga do przyszłego portu",
+    "editor": "Jeszcze przed utworzeniem świata na serwerze możesz wybrać na mapie zatokę, połączyć brzeg z pobliską wioską i przenieść punkt odrodzenia tam, gdzie zamierzasz zbudować nabrzeże.",
+    "editorMore": "Jak użyć planu na serwerze",
+    "calculator": "Oblicz zużycie materiałów",
+    "how": "Pierwsza droga",
+    "upgrade": "Poszerzanie ścieżki",
+    "care": "Naprawy i zaklęcia",
+    "bridge": "Mosty i zajazdy",
+    "bonus": "Prędkość pieszo i konno",
+    "addRoad": "Dodawanie drogi",
+    "server": "Przenoszenie planu na serwer",
+    "dirt": "Ubita ziemia",
+    "gravel": "Żwir",
+    "stone": "Kostka brukowa",
+    "bricks": "Kamienne cegły",
+    "swing": "Tabliczka kołysze się, gdy uderzysz w nią głową."
+  }
+}

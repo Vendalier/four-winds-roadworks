@@ -72,7 +72,7 @@ final class RoadVersion {
         int bottom = settings.minY(), top = bottom + settings.height() - 1;
         // Drop through the open air above the land 64 blocks at a time, then halve the gap to the surface.
         int hi = top;
-        if (solid(density, x, hi, z)) return hi;
+        if (solid(density, x, hi, z)) return Column.pack(hi,false);
         while (hi - 64 >= bottom && !solid(density, x, hi - 64, z)) hi -= 64;
         int lo = Math.max(bottom, hi - 64);
         if (!solid(density, x, lo, z)) return Integer.MIN_VALUE;
@@ -80,6 +80,6 @@ final class RoadVersion {
             int mid = (lo + hi) >>> 1;
             if (solid(density, x, mid, z)) lo = mid; else hi = mid;
         }
-        return lo;
+        return Column.pack(lo,false);
     }
 }

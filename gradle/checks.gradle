@@ -8,3 +8,14 @@ task checkRoads(type: JavaExec) {
     enableAssertions = true
 }
 check.dependsOn checkRoads
+
+// 1.16.5 has both generators: the four roads for worlds made with 0.6.1 or older, the network for new worlds.
+if (roadworksMinecraft == '1.16.5') {
+    task checkNetwork(type: JavaExec) {
+        dependsOn testClasses
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = 'dev.fourwinds.roads.RoadLayoutCheck'
+        enableAssertions = true
+    }
+    checkRoads.dependsOn checkNetwork
+}

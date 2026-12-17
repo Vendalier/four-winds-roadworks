@@ -36,7 +36,7 @@ final class RouteCharacter {
         var made=road.characters();
         if (made==null) synchronized (road) {
             made=road.characters();
-            if (made==null) made=road.remember(build(road,network.seed,network.tfc,StyleBiomes.sample(network,road)));
+            if (made==null) made=road.remember(build(road,network.seed,network.tfc,network.imperialShare,StyleBiomes.sample(network,road)));
         }
         int i=road.index(route);
         return made[Math.max(0,i)];
@@ -44,6 +44,11 @@ final class RouteCharacter {
 
     /** The characters of every leg of a road, from its style samples ({@link StyleBiomes#sample}). Plain Java. */
     static RouteCharacter[] build(RouteChain road,long seed,boolean tfc,int[] styleSamples) {
+        return build(road,seed,tfc,RouteImportance.IMPERIAL_SHARE,styleSamples);
+    }
+
+    /** The same with the world's share of imperial highways ({@link RoadConfig#IMPERIAL_SHARE}). */
+    static RouteCharacter[] build(RouteChain road,long seed,boolean tfc,int imperialShare,int[] styleSamples) {
         int length=road.length();
         long id=road.leg(0).route();
         int[] bends=road.bends();
@@ -64,7 +69,7 @@ final class RouteCharacter {
         var regions=new RegionCharacter[keys.size()];
         for (int i=0;i<regions.length;i++)
             regions[i]=RegionCharacter.of(seed,RegionCharacter.areaX(keys.get(i)),RegionCharacter.areaZ(keys.get(i)),tfc);
-        var shared=new Road(RouteImportance.of(road),RouteImportance.imperial(seed,road),styles,areas,regions);
+        var shared=new Road(RouteImportance.of(road),RouteImportance.imperial(seed,road,imperialShare),styles,areas,regions);
         var made=new RouteCharacter[road.legCount()];
         for (int i=0;i<made.length;i++) made[i]=new RouteCharacter(road,i,shared);
         return made;

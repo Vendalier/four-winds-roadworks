@@ -65,8 +65,8 @@ def verify(jar, loader, game, version):
         require(metadata["version"] == version and metadata["license"] == "MIT", "wrong version or licence")
         require(archive.read("META-INF/LICENSE").decode().splitlines() == (ROOT / "LICENSE").read_text().splitlines(),
                 "licence notice does not match the repository")
-        require(archive.read("four-winds.png") == (ROOT / "src/main/resources/four-winds.png").read_bytes(),
-                "wrong mod icon")
+        require(archive.read("four-winds.png") == (ROOT / "src/main/resources/four-winds.png").read_bytes()
+                == (ROOT / "art/four-winds-preview.png").read_bytes(), "mod icon and project cover must match")
         lang_dir = f"assets/{MOD}/lang/"
         suffix = ".lang" if game == "1.12.2" else ".json"
         translations = {lang_dir + path.stem + suffix for path in (ROOT / "src/main/resources" / lang_dir).glob("*.json")}
@@ -78,6 +78,15 @@ def verify(jar, loader, game, version):
         for name in ("crossroads_waypost", "village_waypost"):
             require(f"assets/{MOD}/models/block/{name}.json" in names, f"missing {name} model")
         require(f"assets/{MOD}/textures/block/waypost.png" in names, "missing waypost texture")
+        if game in {"1.12.2", "1.16.5"}:
+            # These versions run on Java 8, whose class files are version 52. The 1.16.5 build is written for Java 17
+            # and rewritten by JvmDowngrader (ports/1.16.gradle), so its jar carries that library's licence.
+            newer = sorted(n for n in names if n.endswith(".class") and int.from_bytes(archive.read(n)[6:8], "big") > 52)
+            require(not newer, f"{len(newer)} classes need a Java newer than 8, the first is {newer[:1]}")
+        if game == "1.16.5":
+            for name in ("JvmDowngrader.md", "LGPLv2.1.md"):
+                require(archive.read("META-INF/licenses/" + name) == (ROOT / "ports/java8" / name).read_bytes(),
+                        f"missing or changed licence file {name}")
         for name in names:
             if name.endswith(".mixins.json"):
                 mixins = json.loads(archive.read(name))

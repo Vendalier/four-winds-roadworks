@@ -38,13 +38,13 @@ final class RoadMaterials {
 
     static RoadMaterials forChunk(WorldGenRegion region) {
         if (!isTfc(region.getLevel())) return VANILLA;
-        var c = region.getCenter();
-        int x = c.getMiddleBlockX(), z = c.getMiddleBlockZ();
+        var c = RoadCompat.center(region);
+        int x = RoadCompat.midX(c), z = RoadCompat.midZ(c);
         int top = region.getHeight(Heightmap.Types.WORLD_SURFACE_WG,x,z);
         String rock = "granite", soil = RoadVersion.DEFAULT_SOIL, sand = "yellow";
         var p = new BlockPos.MutableBlockPos(x,top,z);
         for (int y=top; y>=Math.max(RoadGame.minY(region),top-95); y--) {
-            var id = RoadApi.blockId(region.getBlockState(p.setY(y)).getBlock());
+            var id = RoadApi.blockId(region.getBlockState(RoadCompat.atY(p, y)).getBlock());
             if (!id.getNamespace().equals("tfc")) continue;
             String path = id.getPath(), last = path.substring(path.lastIndexOf('/')+1);
             if (path.startsWith("grass/") || path.startsWith("dirt/")) soil=last;
@@ -58,8 +58,24 @@ final class RoadMaterials {
         return TFC.computeIfAbsent(key,k -> new RoadMaterials(r,s,color));
     }
 
+    // Separate from the structural palette. A cobble foundation or a bridge pier is never a road block.
+    private final Map<Block,Block> roadBlocks=new IdentityHashMap<>();
+
+    BlockState roadBlock(Block block,BlockState usual) {
+        Block road=roadBlocks.get(block);
+        return road==null?usual:road.defaultBlockState();
+    }
+
+    private void road(Block from,String type,String rock) {
+        Block block=BlockIds.block("rnr:rock/"+type+"_road/"+rock);
+        if (block!=null && block!=Blocks.AIR && !(block instanceof EntityBlock)) roadBlocks.put(from,block);
+    }
+
     private RoadMaterials() {}
     private RoadMaterials(String rock, String soil, String sand) {
+        road(Blocks.GRAVEL,"gravel",rock);
+        road(Blocks.COBBLESTONE,"cobbled",rock);
+        road(Blocks.STONE_BRICKS,"sett",rock);
         bind(Blocks.COBBLESTONE,"rock/cobble/"+rock);
         bind(Blocks.MOSSY_COBBLESTONE,"rock/mossy_cobble/"+rock);
         bind(Blocks.COBBLESTONE_WALL,"rock/cobble/"+rock+"_wall");
@@ -68,7 +84,7 @@ final class RoadMaterials {
         bind(Blocks.MOSSY_COBBLESTONE_WALL,"rock/mossy_cobble/"+rock+"_wall");
         bind(Blocks.ANDESITE,"rock/smooth/"+rock);
         bind(Blocks.POLISHED_ANDESITE,"rock/smooth/"+rock);
-        bind(Blocks.TUFF,"rock/cracked_bricks/"+rock);
+        bind(RoadCompat.TUFF,"rock/cracked_bricks/"+rock);
         bind(Blocks.STONE_BRICKS,"rock/bricks/"+rock);
         bind(Blocks.MOSSY_STONE_BRICKS,"rock/mossy_bricks/"+rock);
         bind(Blocks.CRACKED_STONE_BRICKS,"rock/cracked_bricks/"+rock);
@@ -79,7 +95,7 @@ final class RoadMaterials {
         bind(Blocks.COBBLESTONE_STAIRS,"rock/cobble/"+rock+"_stairs");
         bind(Blocks.MOSSY_COBBLESTONE_STAIRS,"rock/mossy_cobble/"+rock+"_stairs");
         bind(Blocks.GRAVEL,"rock/gravel/"+rock);
-        bind(Blocks.DIRT_PATH,"grass_path/"+soil);
+        bind(RoadCompat.DIRT_PATH,"grass_path/"+soil);
         bind(Blocks.COARSE_DIRT,"coarse_dirt/"+soil);
         bind(RoadGame.EARTH_SLAB,"mud_bricks/"+soil+"_slab");
         bind(RoadGame.EARTH_STAIRS,"mud_bricks/"+soil+"_stairs");
@@ -133,7 +149,7 @@ final class RoadMaterials {
         if (!id.getNamespace().equals("tfc") || soil(state)==null && !path.startsWith("mud_bricks/")) return state;
         String suffix=path.endsWith("_slab")?"_slab":path.endsWith("_stairs")?"_stairs":"";
         return RoadApi.BLOCKS.getOptional(RoadGame.id("tfc",
-                path.substring(0,path.indexOf('/')+1)+soil+suffix)).map(b->b.withPropertiesOf(state)).orElse(state);
+                path.substring(0,path.indexOf('/')+1)+soil+suffix)).map(b->RoadCompat.withPropertiesOf(b, state)).orElse(state);
     }
 
     private void bind(Block template,String path) {
@@ -143,11 +159,11 @@ final class RoadMaterials {
         if (this==VANILLA) return template;
         var block=blocks.get(template.getBlock());
         if (block==null) throw new IllegalArgumentException("Missing road material for "+template);
-        return block.withPropertiesOf(template);
+        return RoadCompat.withPropertiesOf(block, template);
     }
 
     static CompoundTag entityTag(BlockPos pos, BlockState state, WorldGenRegion level) {
-        return RoadVersion.saveEntity(((EntityBlock)state.getBlock()).newBlockEntity(pos,state),level);
+        return RoadVersion.saveEntity(RoadCompat.newBlockEntity(state,pos),level);
     }
 
 }

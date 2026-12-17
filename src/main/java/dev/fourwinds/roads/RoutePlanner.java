@@ -74,6 +74,40 @@ final class RoutePlanner {
         return lay(RouteLine.round(line),b,width,heightA,heightB,land,ground,false);
     }
 
+    // A second chance for a hand-drawn road. The coarse lattice can miss a narrow pass, and its
+    // corridor can keep the search on the wrong side of a lake. Search the fine lattice directly,
+    // favour dry land and leave out decorative bends. The same bridge and grade checks still apply.
+    static List<Plan> detour(Point a,Point b,int width,int heightA,int heightB,Ground ground) {
+        double direct=Math.hypot(b.x()-a.x(),b.z()-a.z());
+        double stray=Math.min(RouteSearch.DETOUR,0.45*direct+128);
+        var land=new SearchGround(a,b,Math.hypot(direct,2*stray),ground,RouteSearch.LATTICE,null,true);
+        var line=RouteSearch.search(a,b,land);
+        if (line==null) return null;
+        var legs=lay(RouteLine.round(RouteLine.pull(line,land)),b,width,heightA,heightB,land,ground,false);
+        if (legs!=null) return legs;
+        // A shortcut can turn a short crossing into a long one along the shore.
+        return lay(RouteLine.round(line),b,width,heightA,heightB,land,ground,false);
+    }
+
+    // A long search can spend its entire budget following the near bank. For a drawn road
+    // only, try the player's line through the usual crossing and grade checks. Inspect the
+    // finished line too: straightening a bridge can move its approaches towards a building.
+    static List<Plan> directCrossing(Point a,Point b,int width,int heightA,int heightB,Ground ground) {
+        double reach=RouteSearch.reach(Math.hypot(b.x()-a.x(),b.z()-a.z()));
+        var land=new SearchGround(a,b,reach,ground,RouteSearch.LATTICE,null);
+        var legs=lay(List.of(a,b),b,width,heightA,heightB,land,ground,false);
+        if (legs==null || land.sawSea) return null;
+        int wet=0;
+        for (var leg:legs) for (int t=leg.start();t<=leg.end();t++) {
+            Point p=leg.point(t);
+            int x=p.x(),z=p.z();
+            if (ground.occupied(x,z,land.height(x,z))!=0) return null;
+            if (!ground.wet(x,z)) continue;
+            if (ground.sea(x,z) || ++wet>LONGEST_CROSSING) return null;
+        }
+        return wet>0?legs:null;
+    }
+
     /**
      * Lays a drawn line from {@code a} to {@code b} as legs: off the shore, square across rivers, ended on a trunk road
      * it meets, graded, and judged. Null where the result is no road anyone would build. {@code landings} lays every

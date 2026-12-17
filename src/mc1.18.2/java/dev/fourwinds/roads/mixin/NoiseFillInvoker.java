@@ -1,6 +1,9 @@
 package dev.fourwinds.roads.mixin;
 
+import java.util.OptionalInt;
+import java.util.function.Predicate;
 import net.minecraft.core.Holder;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.StructureFeatureManager;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -16,6 +19,9 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 public interface NoiseFillInvoker {
     @Accessor("settings")
     Holder<NoiseGeneratorSettings> fourwinds$settings();
+
+    @Invoker("iterateNoiseColumn")
+    OptionalInt fourwinds$column(int x, int z, BlockState[] states, Predicate<BlockState> stop, int minCellY, int cellCountY);
 
     @Invoker("doFill")
     ChunkAccess fourwinds$fill(Blender blender, StructureFeatureManager structures, ChunkAccess chunk, int minCellY, int cellCountY);

@@ -67,7 +67,7 @@ record RoadCell(Point p,Route route,int t,int offset,int width,boolean edgeTile,
         // Taiga street templates include unbuilt grass banks on both sides of the actual village path.
         boolean naturalBank=ground.state().is(Blocks.GRASS_BLOCK) || ground.state().is(Blocks.PODZOL);
         boolean streetVerge=(bridge || arcade) && terrain.openStreetVerge(p,ground,y);
-        if ((ground.state().is(Blocks.DIRT_PATH) && !tunnel || terrain.protectedAt(p,bottom,top,selected.entersStreet(t),
+        if ((ground.state().is(RoadCompat.DIRT_PATH) && !tunnel || terrain.protectedAt(p,bottom,top,selected.entersStreet(t),
                 naturalBank || streetVerge || tunnel && ground.y()>=top+1))
                 && !terrain.crossesAboveStreet(p,bottom,y)) return null;
         int rise = 0;

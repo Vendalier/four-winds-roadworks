@@ -34,9 +34,9 @@ The 1.12.2 adapters recognise the default and flat Overworld generators. Forge a
 
 The root project builds NeoForge 1.21.1. For Forge or Fabric, select the project under `ports/<loader>-<minecraft>`. For example, from the root run `./gradlew -p ports/fabric-1.19.2 build` or `./gradlew -p ports/legacy-fabric-1.12.2 build`. On Windows use `.\gradlew.bat`. The selected project's `build/libs/` directory contains the installable JAR.
 
-Run the root wrapper on JDK 21. Also install JDK 17 for 1.18.2–1.20.1 or JDK 8 for 1.16.5 and Legacy Fabric 1.12.2. If Gradle cannot find a toolchain, pass `-Porg.gradle.java.installations.paths=/path/to/jdk`. Forge 1.12.2 has its own wrapper. Run `./gradlew build` from `ports/forge-1.12.2` with JDK 8.
+Run the root wrapper on JDK 21. Also install JDK 17 for 1.16.5–1.20.1 or JDK 8 for Legacy Fabric 1.12.2. If Gradle cannot find a toolchain, pass `-Porg.gradle.java.installations.paths=/path/to/jdk`. Forge 1.12.2 has its own wrapper. Run `./gradlew build` from `ports/forge-1.12.2` with JDK 8.
 
-The 1.18.2–1.21.1 projects take the shared sources from `src/main`, then the layers that fit their version. `src/mc1.19-plus` and `src/mc1.20-plus` hold code for that version and newer, `src/mc1.19-minus` and `src/mc1.20-minus` code for that version and older, and `src/mc<minecraft>` code for one version. 1.16.5 also uses the two `minus` layers. These layers add to each other, so a class may live in only one layer that a project uses; two copies do not compile. The 26.x projects work differently: a later layer replaces a file of the same name.
+The 1.18.2–1.21.1 projects take the shared sources from `src/main`, then the layers that fit their version. `src/mc1.19-plus` and `src/mc1.20-plus` hold code for that version and newer, `src/mc1.19-minus` and `src/mc1.20-minus` code for that version and older, and `src/mc<minecraft>` code for one version. These layers add to each other, so a class may live in only one layer that a project uses; two copies do not compile. The 26.x and 1.16.5 projects work differently: a later layer replaces a file of the same name.
 
 Minecraft 26.x needs JDK 25 and Gradle 9, so its NeoForge, Forge and Fabric projects build with the wrapper in `ports/gradle9`, for example `ports/gradle9/gradlew -p ports/forge-26.2 build`. They share `ports/modern26.gradle`, which takes the shared sources from `src/main` and then a list of override directories set in each project's `build.gradle`. A file in an override directory replaces the file at the same path in `src/main` and in the directories before it:
 
@@ -47,17 +47,31 @@ Minecraft 26.x needs JDK 25 and Gradle 9, so its NeoForge, Forge and Fabric proj
 
 A `dropped.txt` in an override directory lists shared files that those releases leave out.
 
+### Minecraft 1.16.5
+
+The 1.16.5 projects share `ports/1.16.gradle`. It takes `src/main`, then `src/mc1.20-minus`, `src/mc1.19-minus` and `src/mc1.16.5` as override directories, the same way as on 26.x, with a `dropped.txt` in `src/mc1.16.5`. Data folders are renamed while the resources are copied (`tags/block` to `tags/blocks`, `recipe` to `recipes` and so on), so a 1.16.5 override of a shared data file keeps the shared path.
+
+1.16.5 lacks several things the shared code is written with. Three conventions keep that code the same for every version:
+
+- **Stand-in types.** 1.16.5 has no `TagKey`, `Holder` or SLF4J. `src/mc1.16.5` has classes of those names in the mod's own package. A class in the same package is found before an on-demand import, so a shared file that uses one of these imports its package on demand (`import net.minecraft.tags.*;`), not the class by name. A single-type import of `TagKey`, `Holder`, `Logger` or `LoggerFactory` in `src/main` breaks the 1.16.5 build.
+- **`RoadCompat`.** Calls and blocks that 1.16.5 does not have go through `RoadCompat`: the shared one in `src/main` has the modern form, the one in `src/mc1.16.5` the old form or a stand-in block.
+- **Lists of biomes and structures.** 1.16.5 has no biome or structure tags. `Tags116` reads the mod's `tags/worldgen` files itself. A biome list with no file is answered from the biome's category, and a structure name of 1.18 is matched to the 1.16.5 structure type.
+
+A 1.16.5 world keeps one of two generators for good. `Generation116` chooses when the Overworld is first opened with this version and writes the choice to `data/fourwindsroadworks_generator.dat`: a world that already exists keeps the four roads of 0.6.1 (`Roads116` with `ports/legacy-common`), a new world gets the network. A mixin calls the generator after the game's own decoration, since 1.16.5 cannot add a feature to every biome from data.
+
+The code is compiled for Java 17, and [JvmDowngrader](https://github.com/unimined/JvmDowngrader) rewrites the built classes for Java 8 before the jar is remapped. The few library classes it adds go under `dev/fourwinds/roads/java8`, and its licence in `ports/java8` goes into the jar. `tools/package_release.py` refuses a 1.16.5 jar that holds a class newer than Java 8. To run the rewritten classes on a real Java 8, install JDK 8 and use `./gradlew -p ports/fabric-1.16.5 runServerJava8`. Forge 1.16.5 does not start on the JDK that builds it, so `runServerJava8` is also how to run its development server.
+
 To try another loader, pass `-PloaderVersion`, and `-PapiVersion` for Fabric API. For example, `./gradlew -p ports/fabric-1.20.1 -PloaderVersion=0.15.6 -PapiVersion=0.92.0 runServer` starts a server on the oldest accepted pair. The 26.x projects take the same properties, run with the Gradle 9 wrapper. Lower a minimum in the mod's descriptor only after a server has started on it and loaded a new world.
 
 ## Field checks
 
-The Forge and Fabric servers use vanilla seed `38473917`. On 1.18.2 and later the roads follow the destination network, and the terrain differs between versions, so a road can lie a little elsewhere on each.
+The Forge and Fabric servers use vanilla seed `38473917`. On 1.16.5 and later the roads follow the destination network, and the terrain differs between versions, so a road can lie a little elsewhere on each.
 
 | Versions | What to inspect in the saved world |
 | --- | --- |
 | 1.18.2, 1.19.2, 1.20.1, 1.21.1 | Generate the area round the spawn and run `tools/check_network_roads.py` over the nearest road. Unless a village stands there, a crossroads is close to the spawn on every version. On 1.21.1 use the areas listed in [Contributing](../CONTRIBUTING.md#working-on-generation). The signpost beside the road names the place at its other end and the distance. |
 | 26.3 | Generate X −640 to −433, Z −416 to −209 on seed `38473917` with and without the mod, then run `tools/check_network_roads.py` with `--control` over X −624 to −449, Z −400 to −225. NeoForge, Forge and Fabric lay the same road blocks there. The village signpost at X −545, Y 71, Z −324 shows the 3D waypost. |
-| 1.16.5 | Load the areas around X/Z 0/0, 176/176, 352/352 and 180/−176. Check the paved surface, headroom and sign blocks in the saved chunks. |
+| 1.16.5 | A new world: generate the area round the spawn; a crossroads is close to it, at X 180, Z 208. A world made with 0.6.1: load the areas around X/Z 0/0, 176/176, 352/352 and 180/−176, then run `tools/check_116_roads.py` to check the paved surface, headroom and sign blocks in the saved chunks. |
 | 1.12.2 | The vanilla crossroads stands at X 181, Z 181. Check the timber crossing at X 107, Y 67, Z 362 and both of its banks. The light on the western-facing pier is at X 931, Y 88, Z −157. In TFC Classic the spawn-area crossroads is at X −179, Y 151, Z 169. |
 
 For TFC on 1.18.2 to 1.21.1, generate a stretch of road between two crossroads and run the same check. The road stone follows the local rock layer.

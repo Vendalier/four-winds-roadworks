@@ -3,8 +3,7 @@ package dev.fourwinds.roads;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.*; // on demand: 1.16.5 has its own Logger, see ports/README.md
 
 /**
  * Notes a failure that cost the world a stretch of road. Another mod's generator or structure can fail in a way

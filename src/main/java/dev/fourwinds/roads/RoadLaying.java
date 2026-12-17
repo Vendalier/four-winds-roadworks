@@ -26,7 +26,6 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
@@ -80,20 +79,20 @@ import net.minecraft.world.phys.AABB;
  * again and no neighbour is told; only digging and banking do that.
  */
 final class RoadLaying {
-    static final RoadConfig.Flag TOOLS = RoadConfig.flag("roadTools", true,
+    static final RoadConfig.Flag TOOLS = RoadConfig.flag("roadTools", RoadConfig.NOW, RoadConfig.BASIC, true,
             "Rammers: a tool that lays a road where the player who carries it walks. false stops every rammer on this "
           + "server; roads already laid stay. Operators can also stop them for a while with /fourwinds rammers off.");
-    static final RoadConfig.Whole BUDGET = RoadConfig.whole("roadToolBudget", 1000, 0, 20000,
+    static final RoadConfig.Whole BUDGET = RoadConfig.whole("roadToolBudget", RoadConfig.NOW, RoadConfig.ADVANCED, 1000, 0, 20000,
             "The time, in microseconds of every server tick (a tick is 50,000), that all rammers together may spend "
           + "laying road. 1000 is enough for several players riding at full speed.");
-    static final RoadConfig.Whole SLOWDOWN = RoadConfig.whole("roadToolSlowdown", 40, 1, 49,
+    static final RoadConfig.Whole SLOWDOWN = RoadConfig.whole("roadToolSlowdown", RoadConfig.NOW, RoadConfig.ADVANCED, 40, 1, 49,
             "When the server's average tick is slower than this many milliseconds, rammers work more slowly, and at "
           + "50 they wait until the server catches up.");
-    static final RoadConfig.Flag EARTHWORKS = RoadConfig.flag("roadToolEarthworks", false,
+    static final RoadConfig.Flag EARTHWORKS = RoadConfig.flag("roadToolEarthworks", RoadConfig.NOW, RoadConfig.ADVANCED, false,
             "Rammers keep the road's grade: they dig through a rise and bank up a hollow with earth from the player's "
           + "inventory. false (the default): the road only replaces the top blocks of the ground as it lies, and "
           + "nothing is dug out or built up.");
-    static final RoadConfig.Whole PAVING = RoadConfig.whole("roadToolPaving", 1, 0, 64,
+    static final RoadConfig.Whole PAVING = RoadConfig.whole("roadToolPaving", RoadConfig.NOW, RoadConfig.ADVANCED, 1, 0, 64,
             "Blocks of road laid with one block of paving (roadbed, setts, paving bricks). 1: every block of road uses "
           + "one. 0 lays road without paving.");
 
@@ -108,7 +107,11 @@ final class RoadLaying {
     /** A stretch is written to the log at least every this many columns. */
     private static final int LOG_EVERY = 256;
     /** Block flags for turning ground into road: tell the clients, nothing else; a full block stays a full block. */
-    private static final int SAME_SHAPE = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+    // Block update flags, by number: 1.16.5 has no names for them.
+        private static final int UPDATE_ALL = 3, UPDATE_CLIENTS = 2, UPDATE_KNOWN_SHAPE = 16;
+        private static final int SAME_SHAPE = UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE;
+        /** The level event that shows a block breaking. */
+        private static final int BREAK_PARTICLES = 2001;
     private static final int FULL_TICK_MS = 50;
     private static final Direction[] BESIDE = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.UP};
 
@@ -187,7 +190,7 @@ final class RoadLaying {
         }
         spentNanos += System.nanoTime() - start;
         CREWS.values().removeIf(c -> {
-            boolean done = c.stopped || c.player.isRemoved() || !enabled()
+            boolean done = c.stopped || RoadCompat.removed(c.player) || !enabled()
                     || c.ending && c.queue.isEmpty() && c.retry.isEmpty();
             if (done) c.endStretch();
             return done;
@@ -295,11 +298,11 @@ final class RoadLaying {
                 return;
             }
             double x = mover.getX(), y = mover.getY(), z = mover.getZ();
-            if (Double.isNaN(px)) { begin(x, y, z, player.getYRot()); return; }
+            if (Double.isNaN(px)) { begin(x, y, z, RoadCompat.yaw(player)); return; }
             double dx = x - px, dz = z - pz, d2 = dx * dx + dz * dz;
             if (d2 > 16 * 16 || Math.abs(y - py) > 24) {
                 pause();
-                begin(x, y, z, player.getYRot());
+                begin(x, y, z, RoadCompat.yaw(player));
                 return;
             }
             if (d2 < 0.04) return;
@@ -315,7 +318,7 @@ final class RoadLaying {
         // Flying above the ground. A player can be left flying at ground level, as after leaving spectator mode for
         // creative, and walks there as on foot; that lays road.
         private static boolean inFlight(ServerPlayer player, Entity mover) {
-            return player.getAbilities().flying && !RoadPaceApi.onGround(mover)
+            return RoadCompat.flying(player) && !RoadPaceApi.onGround(mover)
                     && ToolApi.level(mover).noCollision(mover, mover.getBoundingBox().move(0, -1.0 / 16, 0));
         }
 
@@ -381,13 +384,13 @@ final class RoadLaying {
             if (!level.hasChunkAt(new BlockPos(bx, 0, bz))) return Double.NaN;
             var p = new BlockPos.MutableBlockPos(bx, 0, bz);
             int y0 = Mth.floor((near - 1) / 2);   // the block the road's top is in
-            if (solid(p.setY(y0 + 1))) {
+            if (solid(RoadCompat.atY(p, y0 + 1))) {
                 int y = y0 + 1;
-                while (y < y0 + grade.cut + 4 && solid(p.setY(y + 1))) y++;
-                return top(p.setY(y));
+                while (y < y0 + grade.cut + 4 && solid(RoadCompat.atY(p, y + 1))) y++;
+                return top(RoadCompat.atY(p, y));
             }
             for (int y = y0; y > y0 - grade.fill - 8; y--) {
-                BlockState state = level.getBlockState(p.setY(y));
+                BlockState state = level.getBlockState(RoadCompat.atY(p, y));
                 if (!state.getFluidState().isEmpty()) return Double.NaN;
                 if (solid(p)) return top(p);
             }
@@ -474,7 +477,7 @@ final class RoadLaying {
             BlockState ground = null;
             int g = 0;
             for (int y = top + above; y >= road - below; y--) {
-                BlockState state = level.getBlockState(p.setY(y));
+                BlockState state = level.getBlockState(RoadCompat.atY(p, y));
                 if (state.isAir() || clearable(state) || !earthworks && state.is(BlockTags.LEAVES)) continue;
                 ground = state;
                 g = y;
@@ -482,7 +485,7 @@ final class RoadLaying {
             }
             if (ground == null) { noGround++; return; }
             if (!ground.getFluidState().isEmpty()) { wet++; return; }
-            if (RoadGround.generatedRoad(level, p.setY(g))) { existing++; return; }
+            if (RoadGround.generatedRoad(level, RoadCompat.atY(p, g))) { existing++; return; }
             int surface2 = 2 * g + (ground.getBlock() instanceof LaidRoadSlab ? 1 : 2);   // the ground's top, in half blocks
             if (ground.getBlock() instanceof LaidRoadBlock laid && laid.grade.ordinal() >= grade.ordinal()
                     && (!earthworks || Math.abs(surface2 - c.level) <= 1)) return;   // this road, or a better one, is here
@@ -515,7 +518,7 @@ final class RoadLaying {
         // The ground reaches the top of the road or higher: turn the ground into road and dig out what is above.
         private boolean cutting(Column c, BlockPos.MutableBlockPos p, int road, int top, boolean onHalf, int g) {
             for (int y = road; y <= g; y++) {
-                BlockState state = level.getBlockState(p.setY(y));
+                BlockState state = level.getBlockState(RoadCompat.atY(p, y));
                 if (y <= top) {
                     // The road is made of the ground itself, so the ground must be there.
                     if (!workable(state)) { left(state); return false; }
@@ -537,12 +540,12 @@ final class RoadLaying {
             if (ground == null) { left(roadWas); return false; }
             // Level ground needs nothing but the same block made road: a full block stays a full block.
             boolean same = g == road && !(roadWas.getBlock() instanceof LaidRoadSlab);
-            if (!lay(roadPos, surface, ground, c.edge, same ? SAME_SHAPE : Block.UPDATE_ALL)) return false;
-            for (int y = g; y > top; y--) dig(p.setY(y));
+            if (!lay(roadPos, surface, ground, c.edge, same ? SAME_SHAPE : UPDATE_ALL)) return false;
+            for (int y = g; y > top; y--) dig(RoadCompat.atY(p, y));
             if (onHalf) {
                 BlockPos at = roadPos.above();
                 Block halfGround = groundOf(at, level.getBlockState(at));
-                if (halfGround != null && lay(at, half, halfGround, c.edge, Block.UPDATE_ALL)) halves++;
+                if (halfGround != null && lay(at, half, halfGround, c.edge, UPDATE_ALL)) halves++;
             }
             breakPlants(new BlockPos(c.x, top + 1, c.z));
             wear(1);
@@ -558,7 +561,7 @@ final class RoadLaying {
                 return false;
             }
             for (int y = g + 1; y <= top; y++) {
-                BlockState state = level.getBlockState(p.setY(y));
+                BlockState state = level.getBlockState(RoadCompat.atY(p, y));
                 if (!state.isAir() && !clearable(state)) { left(state); return false; }
             }
             var box = new AABB(c.x, g + 1, c.z, c.x + 1, top + 1, c.z + 1);
@@ -587,24 +590,24 @@ final class RoadLaying {
             int e = 0;
             Block roadGround = roadOnGround ? groundOf(roadPos, level.getBlockState(roadPos)) : earth.get(e++);
             if (roadGround == null) { left(ground); return false; }
-            if (!lay(roadPos, surface, roadGround, c.edge, Block.UPDATE_ALL)) return false;
+            if (!lay(roadPos, surface, roadGround, c.edge, UPDATE_ALL)) return false;
             // A half block of older road under the bank becomes a whole block of its own ground: still one block.
             if (!roadOnGround && ground.getBlock() instanceof LaidRoadSlab) {
                 BlockPos at = new BlockPos(c.x, g, c.z);
                 Block under = RoadBases.ground(level, at);
-                if (under != null && under != Blocks.AIR) place(at, under.defaultBlockState(), Block.UPDATE_ALL);
+                if (under != null && under != Blocks.AIR) place(at, under.defaultBlockState(), UPDATE_ALL);
             }
             boolean whole = true;
             for (int y = g + 1; y < road && whole; y++) {
                 BlockPos at = new BlockPos(c.x, y, c.z);
                 breakPlants(at);
-                whole = place(at, earth.get(e).defaultBlockState(), Block.UPDATE_ALL);
+                whole = place(at, earth.get(e).defaultBlockState(), UPDATE_ALL);
                 if (whole) e++;
             }
             if (whole && onHalf) {
                 BlockPos at = roadPos.above();
                 breakPlants(at);
-                if (lay(at, half, earth.get(e), c.edge, Block.UPDATE_ALL)) {
+                if (lay(at, half, earth.get(e), c.edge, UPDATE_ALL)) {
                     e++;
                     halves++;
                 }
@@ -621,14 +624,14 @@ final class RoadLaying {
         // Where the road cannot keep its grade, it lies on the ground as it is, so it has no hole.
         private boolean onGround(Column c, BlockPos.MutableBlockPos p, int g, BlockState ground) {
             if (!workable(ground) || ground.getBlock() instanceof LaidRoadBlock laid && laid.grade == grade) return false;
-            BlockState above = level.getBlockState(p.setY(g + 1));
+            BlockState above = level.getBlockState(RoadCompat.atY(p, g + 1));
             if (!above.isAir() && !clearable(above)) return false;
             BlockPos at = new BlockPos(c.x, g, c.z);
             Block groundBlock = groundOf(at, ground);
             if (groundBlock == null) return false;
             LaidRoadBlock block = ground.getBlock() instanceof LaidRoadSlab ? half : surface;
             boolean same = block == surface && !(ground.getBlock() instanceof LaidRoadSlab);
-            if (!lay(at, block, groundBlock, c.edge, same ? SAME_SHAPE : Block.UPDATE_ALL)) return false;
+            if (!lay(at, block, groundBlock, c.edge, same ? SAME_SHAPE : UPDATE_ALL)) return false;
             breakPlants(at.above());
             wear(1);
             followed++;
@@ -686,14 +689,14 @@ final class RoadLaying {
             if (state.isAir()) return;
             if (clearable(state)) { level.destroyBlock(pos, true, player); return; }
             var drops = Block.getDrops(state, level, pos, null, player, stack);
-            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-            level.levelEvent(LevelEvent.PARTICLES_DESTROY_BLOCK, pos, Block.getId(state));
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), UPDATE_ALL);
+            level.levelEvent(BREAK_PARTICLES, pos, Block.getId(state));
             dug++;
             stretchDug++;
             grow(pos);
             wear(1);
             if (ToolApi.infinite(player)) return;
-            for (var drop : drops) if (!player.getInventory().add(drop)) ToolApi.drop(player, drop);
+            for (var drop : drops) if (!RoadCompat.give(player, drop)) ToolApi.drop(player, drop);
         }
 
         private void breakPlants(BlockPos pos) {

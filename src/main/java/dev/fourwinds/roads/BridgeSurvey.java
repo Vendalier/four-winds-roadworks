@@ -235,7 +235,9 @@ final class BridgeSurvey {
             Point a=route.point(deck.left(),deck.center(deck.left())-route.center(deck.left()));
             Point b=route.point(deck.right(),deck.center(deck.right())-route.center(deck.right()));
             var d=chosen.dress();
-            BridgeDress.dump(route.route()+":"+deck.left()+":"+deck.right(),"bridge route="+route.route()+" "+route.tier()+" "+importance
+            // Marked built=no for a plan that is never built as it stands, so a bridge listed here is not taken for one
+            // in the world; see RoadNetwork.laidMark.
+            world.dumpWhenLaid(route,route.route()+":"+deck.left()+":"+deck.right(),"bridge route="+route.route()+" "+route.tier()+" "+importance
                     +" style="+style+" kind="+(d==null?(plain.timber()?"TIMBER":"STONE"):d.kind+(d.kind==BridgeDress.Kind.CLASSIC?(plain.timber()?"-TIMBER":"-STONE"):""))
                     +(d!=null && d.booth?"+booth":"")+" from="+a.x()+","+a.z()+" to="+b.x()+","+b.z()+" length="+length+" stream="+stream
                     +" water="+waterY+" deck="+plain.y()+" banks="+bankGrade+" depth="+(depth<0?fordDepth(deck,left,right,waterY):depth)
@@ -273,7 +275,8 @@ final class BridgeSurvey {
 
     /**
      * The rows a roof can cover, around the middle of the deck: every column from eave to eave stands over ground or
-     * water no higher than the deck, so neither walls nor eaves meet a bank. Null when fewer than COVER_MIN rows qualify.
+     * water no higher than the deck, so neither walls nor eaves meet a bank. The framed bridge's eaves reach a block
+     * further than the old ones. Null when fewer than COVER_MIN rows qualify.
      */
     private int[] coverRun(BridgeAlignment deck,BridgeBay seats,int y,int width,int mid) {
         int lo=mid,hi=mid;
@@ -284,7 +287,9 @@ final class BridgeSurvey {
     }
 
     private boolean roofClear(BridgeAlignment deck,int t,int y,int width) {
-        for (int off=RoadLayout.edge(width,-1)-1;off<=RoadLayout.edge(width,1)+1;off++)
+        // The framed bridge stands its walls outside the deck and its eaves a block beyond them.
+        int reach=RoadConfig.NEW_BUILDINGS.get()?2:1;
+        for (int off=RoadLayout.edge(width,-1)-reach;off<=RoadLayout.edge(width,1)+reach;off++)
             if (Column.top(original(t,deck.center(t)+off))>y) return false;
         return true;
     }

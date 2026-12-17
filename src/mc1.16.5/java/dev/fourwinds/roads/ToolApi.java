@@ -2,265 +2,238 @@ package dev.fourwinds.roads;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import java.util.function.BiConsumer;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.Registry;
-import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.network.chat.TranslatableComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.SerializationTags;
-import net.minecraft.tags.Tag;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.SoundType;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.Material;
+import net.minecraft.world.level.saveddata.SavedData;
 
 /**
- * The rammers' calls into Minecraft 1.16.5, the same for Forge and Fabric; what differs between the two is
- * {@link ToolLoader}. The rammer code itself is {@link RoadLaying} and {@link Paving}, shared with 1.12.2.
+ * The rammers' calls into Minecraft 1.16.5 that differ between versions.
  *
- * <p>The block and item lists are tags, as on the newer versions: {@code fourwindsroadworks:rammer/soft},
- * {@code rammer/rock} and {@code rammer/never} for blocks, {@code paving/<grade>}, {@code paving_pack} and
- * {@code rammer_repair/<grade>} for items, in the 1.16.5 folders ({@code tags/blocks}, {@code tags/items}).
+ * <p>These versions have no data components: what a paving pack holds is kept in the item's NBT under
+ * {@link #PACK} (a list of {@code {id, count}}, the kind put in last at the end), and a working rammer carries
+ * {@link #WORKING} and glints by {@link RammerItem#isFoil}.
  */
-final class ToolApi extends RammerPlatform<ServerLevel, ServerPlayer, BlockState, Block, ItemStack, Item> {
-    static final ToolApi MC = new ToolApi();
-    static final RoadLaying<ServerLevel, ServerPlayer, BlockState, Block, ItemStack, Item> LAYING = new RoadLaying<>(MC);
-    /** What a pack holds, in the stack's tag: a list of {@code {id: "<item>", count: <n>}}, the kind put in last at the end. */
-    static final String PACK_CONTENTS = FourWinds.ID + ":paving_pack";
-    private static final Direction[] BESIDE = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.UP};
+final class ToolApi {
+    static final ResourceKey<? extends Registry<Item>> ITEM = Registry.ITEM_REGISTRY;
+    /** Registries besides blocks and items that {@link #register} adds to, for a loader that registers directly. */
+    static final List<ResourceKey<? extends Registry<?>>> EXTRA = List.of();
+    /** The item NBT key of what a paving pack holds. */
+    static final String PACK = FourWinds.ID + ":paving_pack";
+    /** The item NBT key that marks a rammer at work. */
+    static final String WORKING = FourWinds.ID + ":working";
+    /** The creative tab, made by the loader before the items are; every item of ours is in it. */
+    static CreativeModeTab tab;
 
     private ToolApi() {}
 
-    static Tag<Block> blockTag(String path) { return SerializationTags.getInstance().getBlocks().getTagOrEmpty(FourWinds.id(path)); }
-    static Tag<Item> itemTag(String path) { return SerializationTags.getInstance().getItems().getTagOrEmpty(FourWinds.id(path)); }
+    static TagKey<Item> itemTag(String path) { return TagKey.create(Registry.ITEM_REGISTRY, FourWinds.id(path)); }
 
-    // ---- the server and its players ----------------------------------------------------------------------
+    /** This version's own registrations: none. */
+    static void register(ResourceKey<?> registry, BiConsumer<String,Object> sink) {}
 
-    @Override List<ServerPlayer> players(Object server) { return ((MinecraftServer)server).getPlayerList().getPlayers(); }
-    @Override double tickMillis(Object server) { return ((MinecraftServer)server).getAverageTickTime(); }
-    @Override UUID uuid(ServerPlayer player) { return player.getUUID(); }
-    @Override ServerLevel level(ServerPlayer player) { return player.getLevel(); }
-    @Override boolean removed(ServerPlayer player) { return player.removed; }
-
-    @Override ItemStack workingRammer(ServerPlayer player) {
-        if (RammerItem.working(player.getMainHandItem())) return player.getMainHandItem();
-        if (RammerItem.working(player.getOffhandItem())) return player.getOffhandItem();
-        return null;
+    // A road block stays where it was laid: a piston would part it from the ground kept with the chunk
+    // (LaidRoadBlock#getPistonPushReaction). 1.16.5 has no lists of what a pickaxe or a shovel digs: each loader names
+    // the tool its own way, so the loader makes the properties.
+    static BlockBehaviour.Properties roadProperties(boolean stoneColour, float strength, boolean paved, String name) {
+        return ToolLoader.roadProperties(stoneColour, strength, paved);
     }
 
-    @Override RoadGrade rammerGrade(ItemStack rammer) { return ((RammerItem)rammer.getItem()).grade; }
+    static Item.Properties itemProperties(String name) { return new Item.Properties().tab(tab); }
+    static Item.Properties rammerProperties(String name, int durability) { return new Item.Properties().tab(tab).durability(durability); }
 
-    private static Entity mover(ServerPlayer player) {
-        Entity vehicle = player.getVehicle();
-        return vehicle == null ? player : vehicle;
+    /** The creative tab's items, in order, for a tab that lists them itself. */
+    static void fillTab(NonNullList<ItemStack> out) {
+        for (Item item : RoadTools.tabItems()) out.add(new ItemStack(item));
     }
 
-    @Override boolean onFoot(ServerPlayer player) {
-        Entity vehicle = player.getVehicle();
-        Entity mover = mover(player);
-        return !(vehicle != null && !(vehicle instanceof LivingEntity) || player.isSpectator() || !player.mayBuild()
-                || player.isFallFlying() || inFlight(player, mover) || mover.isInWater() || mover.isInLava());
-    }
+    // ---- the pack --------------------------------------------------------------------------------------------
 
-    // Flying above the ground. A player can be left flying at ground level, as after leaving spectator mode for
-    // creative, and walks there as on foot; that lays road.
-    private static boolean inFlight(ServerPlayer player, Entity mover) {
-        return player.abilities.flying && !mover.isOnGround()
-                && mover.level.noCollision(mover, mover.getBoundingBox().move(0, -1.0 / 16, 0));
-    }
-
-    @Override double x(ServerPlayer player) { return mover(player).getX(); }
-    @Override double y(ServerPlayer player) { return mover(player).getY(); }
-    @Override double z(ServerPlayer player) { return mover(player).getZ(); }
-    @Override float yaw(ServerPlayer player) { return player.yRot; }
-
-    @Override boolean mayInteract(ServerLevel level, ServerPlayer player, int x, int y, int z) {
-        return level.mayInteract(player, new BlockPos(x, y, z));
-    }
-
-    @Override void tell(ServerPlayer player, String key) { player.displayClientMessage(new TranslatableComponent(key), true); }
-    @Override boolean infinite(ServerPlayer player) { return player.abilities.instabuild; }
-    @Override String name(ServerPlayer player) { return player.getGameProfile().getName(); }
-    @Override void exhaust(ServerPlayer player, float amount) { player.causeFoodExhaustion(amount); }
-
-    @Override void give(ServerPlayer player, ItemStack stack) {
-        if (!player.inventory.add(stack)) player.drop(stack, false);
-    }
-
-    @Override List<ItemStack> mainItems(ServerPlayer player) { return player.inventory.items; }
-    @Override List<ItemStack> offhand(ServerPlayer player) { return player.inventory.offhand; }
-
-    // ---- the world ----------------------------------------------------------------------------------------
-
-    @Override boolean loaded(ServerLevel level, int x, int z) { return level.hasChunkAt(new BlockPos(x, 0, z)); }
-    @Override BlockState state(ServerLevel level, int x, int y, int z) { return level.getBlockState(new BlockPos(x, y, z)); }
-    @Override boolean air(BlockState state) { return state.isAir(); }
-    @Override boolean fluid(BlockState state) { return !state.getFluidState().isEmpty(); }
-
-    @Override boolean clearable(BlockState state) {
-        return state.getFluidState().isEmpty() && (state.getMaterial().isReplaceable() || state.getBlock() instanceof BushBlock);
-    }
-
-    @Override boolean logs(BlockState state) { return state.is(BlockTags.LOGS); }
-    @Override boolean leaves(BlockState state) { return state.is(BlockTags.LEAVES); }
-
-    @Override boolean collides(ServerLevel level, int x, int y, int z, BlockState state) {
-        return !state.getCollisionShape(level, new BlockPos(x, y, z)).isEmpty();
-    }
-
-    @Override double collisionTop(ServerLevel level, int x, int y, int z, BlockState state) {
-        return state.getCollisionShape(level, new BlockPos(x, y, z)).max(Direction.Axis.Y);
-    }
-
-    @Override double shapeTop(ServerLevel level, int x, int y, int z, BlockState state) {
-        return state.getShape(level, new BlockPos(x, y, z)).max(Direction.Axis.Y);
-    }
-
-    /** {@code rammer/soft} for every grade, {@code rammer/rock} for those that pave; never {@code rammer/never}. */
-    @Override boolean workable(BlockState state, RoadGrade grade) {
-        if (ToolLoader.hasBlockEntity(state) || blockTag("rammer/never").contains(state.getBlock())) return false;
-        return blockTag("rammer/soft").contains(state.getBlock()) || grade.rock && blockTag("rammer/rock").contains(state.getBlock());
-    }
-
-    @Override boolean generatedRoad(ServerLevel level, int x, int y, int z) { return RoadChunks.isFloor(level, x, y, z); }
-
-    @Override RoadGrade roadGrade(BlockState state) {
-        return state.getBlock() instanceof LaidRoadBlock ? ((LaidRoadBlock)state.getBlock()).grade : null;
-    }
-
-    @Override boolean roadHalf(BlockState state) { return state.getBlock() instanceof LaidRoadSlab; }
-    @Override Block groundOf(BlockState state) { return state.getBlock(); }
-    @Override Block keptGround(ServerLevel level, int x, int y, int z) { return RoadChunks.ground(level, x, y, z); }
-    @Override void keepGround(ServerLevel level, int x, int y, int z, Block ground) { RoadChunks.put(level, x, y, z, ground); }
-    @Override boolean noGround(Block ground) { return ground == null || ground == Blocks.AIR; }
-
-    @Override BlockState roadState(RoadGrade grade, boolean half, boolean edge, int look) {
-        LaidRoadBlock block = half ? RoadTools.slab(grade) : RoadTools.surface(grade);
-        return block.defaultBlockState().setValue(LaidRoadBlock.EDGE, edge).setValue(LaidRoadBlock.LOOK, look);
-    }
-
-    @Override BlockState groundState(Block ground) { return ground.defaultBlockState(); }
-    @Override Block dirt() { return Blocks.DIRT; }
-
-    // Block flags: 3 tells the neighbours and the clients; 2 | 16, for a full block that stays one, only the clients.
-    @Override int place(ServerLevel level, ServerPlayer player, int x, int y, int z, BlockState state, boolean sameShape) {
-        return ToolLoader.place(level, player, new BlockPos(x, y, z), state, sameShape ? 2 | 16 : 3);
-    }
-
-    @Override boolean mayBreak(ServerLevel level, ServerPlayer player, int x, int y, int z, BlockState state) {
-        return ToolLoader.mayBreak(level, player, new BlockPos(x, y, z), state);
-    }
-
-    @Override void destroy(ServerLevel level, ServerPlayer player, int x, int y, int z) {
-        level.destroyBlock(new BlockPos(x, y, z), true, player);
-    }
-
-    @Override List<ItemStack> dig(ServerLevel level, ServerPlayer player, int x, int y, int z, BlockState state, ItemStack tool) {
-        BlockPos pos = new BlockPos(x, y, z);
-        List<ItemStack> drops = Block.getDrops(state, level, pos, null, player, tool);
-        level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-        level.levelEvent(2001, pos, Block.getId(state));
-        return drops;
-    }
-
-    @Override boolean wetBeside(ServerLevel level, int x, int y, int z) {
-        BlockPos pos = new BlockPos(x, y, z);
-        for (Direction d : BESIDE) if (!level.getFluidState(pos.relative(d)).isEmpty()) return true;
-        return false;
-    }
-
-    @Override boolean creatureIn(ServerLevel level, int x, int y0, int z, int y1) {
-        return !level.getEntitiesOfClass(LivingEntity.class, new AABB(x, y0, z, x + 1, y1, z + 1)).isEmpty();
-    }
-
-    @Override void show(ServerLevel level, int x, int y, int z, BlockState state, boolean sound) {
-        BlockPos pos = new BlockPos(x, y, z);
-        double top = y + state.getShape(level, pos).max(Direction.Axis.Y);
-        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, state), x + 0.5, top + 0.05, z + 0.5, 6, 0.3, 0.02, 0.3, 0.05);
-        if (sound) {
-            SoundType type = state.getSoundType();
-            level.playSound(null, pos, type.getPlaceSound(), SoundSource.BLOCKS, 0.5f * type.getVolume(), 0.8f * type.getPitch());
-        }
-    }
-
-    @Override long time(ServerLevel level) { return level.getGameTime(); }
-    @Override long seed(ServerLevel level) { return level.getSeed(); }
-    @Override String dimension(ServerLevel level) { return level.dimension().location().toString(); }
-
-    // ---- items ----------------------------------------------------------------------------------------------
-
-    @Override boolean empty(ItemStack stack) { return stack.isEmpty(); }
-    @Override int count(ItemStack stack) { return stack.getCount(); }
-    @Override void shrink(ItemStack stack, int amount) { stack.shrink(amount); }
-
-    @Override Block earth(ItemStack stack, RoadGrade grade) {
-        if (!(stack.getItem() instanceof BlockItem)) return null;
-        Block block = ((BlockItem)stack.getItem()).getBlock();
-        return workable(block.defaultBlockState(), grade) ? block : null;
-    }
-
-    @Override void wear(ItemStack rammer, int amount, ServerLevel level, ServerPlayer player, Runnable broken) {
-        rammer.hurtAndBreak(amount, player, p -> broken.run());
-    }
-
-    // ---- paving and the pack ----------------------------------------------------------------------------
-
-    @Override boolean isPaving(ItemStack stack, RoadGrade grade) { return kindIsPaving(stack.getItem(), grade); }
-    @Override boolean kindIsPaving(Item kind, RoadGrade grade) { return itemTag("paving/" + grade.key()).contains(kind); }
-    @Override boolean isPack(ItemStack stack) { return stack.getItem() instanceof PavingPack; }
-    @Override boolean packable(ItemStack stack) { return itemTag("paving_pack").contains(stack.getItem()); }
-    @Override boolean plain(ItemStack stack) { return !stack.hasTag(); }
-    @Override Item kind(ItemStack stack) { return stack.getItem(); }
-    @Override ItemStack stack(Item kind, int count) { return new ItemStack(kind, count); }
-    @Override int maxStack(Item kind) { return kind.getMaxStackSize(); }
-
-    @Override Paving.Contents<Item> contents(ItemStack pack) {
+    static Paving.Contents contents(ItemStack pack) {
         CompoundTag tag = pack.getTag();
-        if (tag == null || !tag.contains(PACK_CONTENTS, 9)) return Paving.Contents.empty();
-        ListTag list = tag.getList(PACK_CONTENTS, 10);
-        List<Paving.Stored<Item>> stored = new ArrayList<>();
+        if (tag == null || !tag.contains(PACK, 9)) return Paving.Contents.EMPTY;
+        ListTag list = tag.getList(PACK, 10);
+        var stored = new ArrayList<Paving.Stored>(list.size());
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
-            ResourceLocation id = ResourceLocation.tryParse(entry.getString("id"));
+            var id = ResourceLocation.tryParse(entry.getString("id"));
             Item item = id == null ? Items.AIR : Registry.ITEM.get(id);
             int count = entry.getInt("count");
-            // An item whose mod was removed, or a count below one, is not read.
-            if (item != Items.AIR && count > 0) stored.add(new Paving.Stored<>(item, count));
+            if (item != Items.AIR && count > 0) stored.add(new Paving.Stored(item, count));
         }
-        return new Paving.Contents<>(stored);
+        return new Paving.Contents(stored);
     }
 
-    @Override void setContents(ItemStack pack, Paving.Contents<Item> contents) {
-        if (contents.stored.isEmpty()) {
-            pack.removeTagKey(PACK_CONTENTS);
-            if (pack.getTag() != null && pack.getTag().isEmpty()) pack.setTag(null);
+    static void setContents(ItemStack pack, Paving.Contents contents) {
+        if (contents.stored().isEmpty()) {
+            pack.removeTagKey(PACK);
             return;
         }
-        ListTag list = new ListTag();
-        for (Paving.Stored<Item> s : contents.stored) {
-            CompoundTag entry = new CompoundTag();
-            entry.putString("id", Registry.ITEM.getKey(s.item).toString());
-            entry.putInt("count", s.count);
+        var list = new ListTag();
+        for (Paving.Stored s : contents.stored()) {
+            var entry = new CompoundTag();
+            entry.putString("id", Registry.ITEM.getKey(s.item()).toString());
+            entry.putInt("count", s.count());
             list.add(entry);
         }
-        pack.getOrCreateTag().put(PACK_CONTENTS, list);
+        pack.getOrCreateTag().put(PACK, list);
+    }
+
+    /** Nothing named, enchanted or otherwise changed. */
+    static boolean plain(ItemStack stack) { return !stack.hasTag(); }
+
+    static int maxStack(Item item) { return item.getMaxStackSize(); }
+
+    // ---- the rammer ------------------------------------------------------------------------------------------
+
+    static boolean working(ItemStack stack) { return stack.getTag() != null && stack.getTag().getBoolean(WORKING); }
+
+    static void setWorking(ItemStack stack, boolean working) {
+        if (working) stack.getOrCreateTag().putBoolean(WORKING, true); else stack.removeTagKey(WORKING);
+    }
+
+    // ---- the player and the server ---------------------------------------------------------------------------
+
+    static NonNullList<ItemStack> mainItems(Player player) { return player.inventory.items; }
+    static NonNullList<ItemStack> offhand(Player player) { return player.inventory.offhand; }
+    static boolean infinite(Player player) { return player.abilities.instabuild; }
+    static String name(Player player) { return player.getGameProfile().getName(); }
+    static void overlay(ServerPlayer player, Component text) { player.displayClientMessage(text, true); }
+    static void drop(ServerPlayer player, ItemStack stack) { player.drop(stack, false); }
+    static Level level(Entity entity) { return entity.level; }
+
+    /** Wears the tool as any tool wears: Unbreaking counts, creative mode does not wear, a broken one is counted in the statistics. */
+    static void wear(ItemStack stack, int amount, ServerLevel level, ServerPlayer player, Runnable broken) {
+        stack.hurtAndBreak(amount, player, p -> broken.run());
+    }
+
+    /** The mean time of the last 100 ticks, in milliseconds, as 1.21.1 works it out. */
+    static double tickMillis(MinecraftServer server) {
+        long sum = 0;
+        for (long t : server.tickTimes) sum += t;
+        return sum / (double)Math.min(100, Math.max(server.getTickCount(), 1)) / 1e6;
+    }
+
+    static boolean operator(CommandSourceStack source) { return source.hasPermission(2); }
+
+    static void reply(CommandSourceStack source, Component text, boolean broadcast) { source.sendSuccess(text, broadcast); }
+
+    /** Text that shows more when the pointer rests on it. */
+    static Component hover(net.minecraft.network.chat.MutableComponent text, Component more) {
+        return text.withStyle(style -> style.withHoverEvent(new net.minecraft.network.chat.HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, more)));
+    }
+
+    /** Red text back to whoever ran a command. */
+    static void fail(CommandSourceStack source, Component text) { source.sendFailure(text); }
+
+    /** Text in square brackets, green, that puts a command in the chat box (or runs it) when clicked. */
+    static Component click(net.minecraft.network.chat.MutableComponent text, String command, boolean run, Component hover) {
+        return net.minecraft.network.chat.ComponentUtils.wrapInSquareBrackets(text).withStyle(style -> style
+                .withColor(net.minecraft.ChatFormatting.GREEN)
+                .withClickEvent(new net.minecraft.network.chat.ClickEvent(run ? net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND
+                        : net.minecraft.network.chat.ClickEvent.Action.SUGGEST_COMMAND, command))
+                .withHoverEvent(new net.minecraft.network.chat.HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, hover)));
+    }
+
+    // ---- saved data and chunk data ---------------------------------------------------------------------------
+
+    /** Whether an operator turned the rammers off in this world. */
+    static boolean loadSwitch(MinecraftServer server) { return switchData(server).off; }
+
+    static void saveSwitch(MinecraftServer server, boolean off) {
+        var data = switchData(server);
+        data.off = off;
+        data.setDirty();
+    }
+
+    private static SwitchData switchData(MinecraftServer server) {
+        return server.overworld().getDataStorage().computeIfAbsent(SwitchData::new, RammerSwitch.NAME);
+    }
+
+    private static final class SwitchData extends SavedData {
+        boolean off;
+
+        SwitchData() { super(RammerSwitch.NAME); }
+
+        @Override public void load(CompoundTag tag) { off = tag.getBoolean("off"); }
+
+        @Override public CompoundTag save(CompoundTag tag) {
+            tag.putBoolean("off", off);
+            return tag;
+        }
+    }
+
+    static ListTag strings(CompoundTag tag, String key) { return tag.getList(key, 8); }
+    static String string(ListTag list, int i) { return list.getString(i); }
+
+    static Block blockById(String id) {
+        var location = ResourceLocation.tryParse(id);
+        return location == null ? Blocks.AIR : Registry.BLOCK.getOptional(location).orElse(Blocks.AIR);
+    }
+
+    // ---- wandering traders ------------------------------------------------------------------------------------
+
+    static boolean traderSpawning(ServerLevel level) {
+        return level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DO_TRADER_SPAWNING);
+    }
+
+    /** A wandering trader and his two llamas at a road spot, heading for {@code wander}, gone after two days as the game's own. */
+    static boolean spawnTrader(ServerLevel level, net.minecraft.core.BlockPos at, net.minecraft.core.BlockPos wander) {
+        var trader = TraderTypes.WANDERING_TRADER.spawn(level, (CompoundTag) null, (Component) null, (Player) null, at, net.minecraft.world.entity.MobSpawnType.EVENT, false, false);
+        if (trader == null) return false;
+        trader.setDespawnDelay(48000);
+        trader.setWanderTarget(wander);
+        for (int i = 0; i < 2; i++) {
+            var llama = TraderTypes.TRADER_LLAMA.spawn(level, (CompoundTag) null, (Component) null, (Player) null, at, net.minecraft.world.entity.MobSpawnType.EVENT, false, false);
+            if (llama != null) llama.setLeashedTo(trader, true);
+        }
+        return true;
+    }
+
+    // ---- road maps --------------------------------------------------------------------------------------------
+
+    /** A new locked map round x, z, named, its data registered with the level. */
+    static RoadMaps.Made roadMap(ServerLevel level, int x, int z, int scale, Component name) {
+        int id = level.getFreeMapId();
+        var data = new net.minecraft.world.level.saveddata.maps.MapItemSavedData(net.minecraft.world.item.MapItem.makeKey(id));
+        data.setProperties(x, z, scale, false, false, level.dimension());
+        data.locked = true;
+        level.setMapData(data);
+        var stack = new ItemStack(net.minecraft.world.item.Items.FILLED_MAP);
+        stack.getOrCreateTag().putInt("map", id);
+        stack.setHoverName(name);
+        return new RoadMaps.Made(stack, data);
+    }
+
+    /** The roads were drawn on the map: keep it, and send it again to anyone holding it. */
+    static void mapPainted(net.minecraft.world.level.saveddata.maps.MapItemSavedData data) {
+        data.setDirty(0, 0);
+        data.setDirty(127, 127);
+        data.setDirty();
+    }
+
+    static net.minecraft.world.item.trading.MerchantOffer mapOffer(int emeralds, ItemStack map, int uses, int xp) {
+        return new net.minecraft.world.item.trading.MerchantOffer(new ItemStack(net.minecraft.world.item.Items.EMERALD, emeralds), map, uses, xp, 0.2f);
     }
 }

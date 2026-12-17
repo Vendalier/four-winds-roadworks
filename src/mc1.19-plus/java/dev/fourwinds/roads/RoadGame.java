@@ -31,6 +31,9 @@ public final class RoadGame {
         return chunks.getGenerator().getBiomeSource().getNoiseBiome(x, y, z, chunks.randomState().sampler());
     }
     /** Where the world generator looks for the spawn point, worked out from the seed alone. */
+    /** Moves the world spawn, before the spawn area is made. */
+    static void setSpawn(ServerLevel level, BlockPos pos) { level.setDefaultSpawnPos(pos, 0.0F); }
+
     static BlockPos spawnTarget(ServerLevel level) {
         return level.getChunkSource().randomState().sampler().findSpawnPosition();
     }

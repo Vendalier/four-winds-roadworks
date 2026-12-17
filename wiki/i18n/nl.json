@@ -1,0 +1,144 @@
+{
+  "nav": {
+    "home": "Start",
+    "tools": "Stampers",
+    "roads": "Wegen",
+    "mods": "Compatibiliteit",
+    "editor": "Wegeneditor",
+    "install": "Installatie"
+  },
+  "ui": {
+    "get": "Downloaden",
+    "watch": "Bekijk in het spel",
+    "language": "Taal",
+    "search": "Zoek in de gids",
+    "empty": "Niets gevonden. Zoek op minder woorden.",
+    "close": "Sluiten",
+    "gallery": "Galerij",
+    "menu": "Menu",
+    "guide": "Spelersgids",
+    "issue": "Fout melden"
+  },
+  "field": {
+    "tool": "Gereedschap",
+    "surface": "Wegdek",
+    "length": "Lengte",
+    "width": "Breedte",
+    "material": "Materiaal",
+    "blocks": "blokken",
+    "recipe": "Recepten",
+    "version": "Spelversie",
+    "loader": "Modloader",
+    "estimate": "Geschat verbruik"
+  },
+  "title": {
+    "home": "Minecraft-mod om wegen te bouwen en dorpen te verbinden",
+    "tools": "Leg wegen aan terwijl je loopt",
+    "roads": "Wegen tussen dorpen in Minecraft",
+    "mods": "Modpacks en compatibiliteit",
+    "editor": "Teken wegen op de kaart",
+    "install": "Four Winds Roadworks downloaden en installeren"
+  },
+  "lead": {
+    "home": "Met een stamper leg je al lopend een hele straat aan. Four Winds verbindt de dorpen in Minecraft met wegen, bruggen, wegwijzers en af en toe een herberg.",
+    "tools": "Een stamper legt in één keer de hele breedte van de weg aan. Verbind je basis met het dorp of bestraat de hoofdstraat.",
+    "roads": "Four Winds verbindt dorpen en kruispunten bij het genereren van de wereld. Paden leiden naar tempels, buitenposten en heksenhutten.",
+    "mods": "Welke bouwwerken een weg krijgen, hoe biomen het wegdek bepalen en hoe je de aanleg op een server beheert.",
+    "editor": "Verken het terrein rond het startpunt. Voeg een weg naar je toekomstige basis toe of verwijder een route voordat je de wereld maakt.",
+    "install": "Kies je versie van Minecraft Java Edition en je modloader. Elke link downloadt het officiële JAR-bestand van GitHub."
+  },
+  "shot": {
+    "cairn": "Steenhoop in de savanne",
+    "bridge": "Stenen brug over de rivier",
+    "gate": "Weg bij de dorpspoort",
+    "inn": "Herberg in de schemering",
+    "walk": "Een ijzeren stamper legt kasseien in een weiland",
+    "surfaces": "Van links naar rechts steenbakstenen, kasseien, grind en aarde",
+    "map": "Wegen in een opgeslagen wereld",
+    "plan": "Wegeneditor vóór het maken van de wereld"
+  },
+  "build": {
+    "use": "Zorg voor materiaal in je inventaris. Rechtsklik met de stamper, loop je route en rechtsklik opnieuw om te stoppen. De weg volgt je bochten.",
+    "upgrade": "Maak het pad naar de boerderij breder door er met een ijzeren stamper en kasseien overheen te lopen. Zo verbeter je paden van stampers van een lager niveau.",
+    "terrain": "De stamper volgt het terrein en ontziet akkers, dorpspaden en gegenereerde wegen. IJzer en diamant werken ook op natuurlijk gesteente.",
+    "repair": "Repareer de stamper op een aambeeld met het oorspronkelijke materiaal. Je kunt hem betoveren met Onbreekbaarheid en Herstel.",
+    "cost": "In survival kost elk blok standaard één voorwerp. De schatting geldt voor een recht stuk. Bochten en hellingen kunnen het totaal veranderen.",
+    "pack": "De straatmakersrugzak bevat negen stapels. De stamper gebruikt eerst los materiaal."
+  },
+  "craft": {
+    "tool": "Leg een stok in het midden en een eronder. Leg boven en naast het midden boomstammen, keisteen, ijzerstaven of diamanten.",
+    "roadbed": "Meng aarde, zand en grind.",
+    "setts": "Twee blokken keisteen boven twee stuks wegfundering.",
+    "bricks": "Twee steenbakstenen boven twee kasseien.",
+    "pack": "Draad in beide bovenhoeken en leer in de overige zes randvakken. Laat het midden leeg."
+  },
+  "trip": {
+    "signs": "Op kruispunten tonen wegwijzers bestemmingen en afstanden in blokken. Smalle wegen leiden naar dorpen, brede wegen verbinden verre kruispunten.",
+    "style": "Wegen lopen om meren heen en klimmen met haarspeldbochten. Let op boomstammen in moerassen, zandsteensporen in woestijnen en palen in de sneeuw.",
+    "stops": "Soms vind je een put bij een kruispunt, een herberg met stal langs een lange route of een houten of stenen brug over een smalle rivier.",
+    "speed": "Op gegenereerde wegen ga je standaard 15% sneller te voet en te paard. Dit geldt niet voor dorpsstraten, zelf aangelegde wegen en routes van vóór 0.4.0.",
+    "legacy": "Nieuwe werelden vanaf 1.16.5 krijgen het volledige wegennet. Bestaande werelden op 1.16.5 houden hun oorspronkelijke wegen.",
+    "config": "Wil je alleen stampers? Stel voor het maken van de wereld roads=false in. Met roadSpeedBonus=0 zet je de snelheidsbonus uit."
+  },
+  "setup": {
+    "choose": "Controleer versie en modloader. Maak voor een update een reservekopie van je wereld.",
+    "install": "Zet het JAR-bestand in de map mods van je profiel, verwijder oudere exemplaren van de mod en start het profiel.",
+    "fabric": "Fabric vanaf 1.16.5 vereist ook de bijbehorende Fabric API.",
+    "save": "Je kunt meteen bouwen. Automatische wegen verschijnen alleen in nieuwe chunks van de bovenwereld. Ga voorbij eerder bezochte gebieden.",
+    "server": "Installeer dezelfde versie op de server en alle clients. Legacy Fabric 1.12.2 bevat geen stampers.",
+    "help": "Start het spel niet? Controleer de vereiste mods. Stuur de spelversie, modloader en het opstartlog mee bij je melding."
+  },
+  "compat": {
+    "places": "Dorpen van Towns and Towers en herbergen van Dungeons and Taverns kunnen een aansluiting krijgen als ze dicht bij de weg liggen.",
+    "biomes": "Bij Terralith en Biomes O’ Plenty bepaalt het bioom het wegdek. Wegen volgen het reliëf van Tectonic.",
+    "tfc": "TerraFirmaCraft heeft geen standaarddorpen. Zoek de wegen tussen kruispunten en bouwwerken van andere mods.",
+    "via": "Via Romana ondersteunt snel reizen over gestampte wegen. De oude Forge-versie voor 1.19.2 herkent vooral verharde hoofdwegen.",
+    "packs": "De mod mag in modpacks. Voeg waar ondersteund nederzettingen, bezienswaardigheden en ruïnes toe met deze structuurtags.",
+    "server": "Stampers respecteren bouwrechten. Beheerders kunnen ze pauzeren met /fourwinds rammers off. Het log vermeldt de bouwer per traject."
+  },
+  "preview": {
+    "status": "De editor is beschikbaar vanaf Minecraft 1.16.5. Beide versies voor 1.12.2 behouden het oude wegennet.",
+    "route": "Druk op R en kies het wegtype met 1, 2 of 3. Klik op twee punten op land, in dorpen of op wegen, 24 tot 3200 blokken uit elkaar. De editor zoekt een route.",
+    "remove": "Druk op X en kies een weg om die te wissen. Ctrl+Z maakt een wijziging ongedaan, Ctrl+Y voert die opnieuw uit.",
+    "spawn": "Druk op P en klik op land om het startpunt te verplaatsen. Home centreert de kaart erop.",
+    "export": "Ctrl+S bewaart een .roadplan-bestand. Kopieer dit naar dezelfde map op de server. Gebruik dezelfde seed, instellingen en mods voor de nieuwe wereld.",
+    "maps": "Een rondreizende handelaar of een cartograaf vanaf leerlingniveau kan wegenkaarten verkopen, ook voor onverkende gebieden.",
+    "signs": "Zet een bord boven een stok. Geef de wegwijzer op een aambeeld een naam en gebruik hem gehurkt op een blok thuis. Plaats hem op een kruispunt om de terugweg aan te geven."
+  },
+  "misc": {
+    "see": "Meer informatie",
+    "seed": "Wereldseed",
+    "disclosure": "Ontwikkeld met hulp van AI. Beelden opgenomen in Minecraft.",
+    "dev": "In ontwikkeling",
+    "copied": "Gekopieerd",
+    "newfaq": "Is de mod ook op de server nodig?",
+    "oldfaq": "Werkt dit in een bestaande wereld?",
+    "toolsfaq": "Kan ik automatische wegen uitzetten?",
+    "release": "Huidige versie"
+  },
+  "story": {
+    "heading": "Van zandpad tot dorpsstraat",
+    "tools": "Van drie boomstammen en twee stokken maak je een houten stamper. Daarmee leg je een pad van aangestampte aarde naar de mijn. Komen er huizen langs te staan? Loop er dan nog eens over met een ijzeren stamper en kasseien. Het pad van drie blokken breed wordt een straat van vijf blokken breed.",
+    "toolsMore": "Een stamper maken",
+    "roadsTitle": "Van dorp naar dorp",
+    "roads": "De wegwijzer vertelt je hoe ver het nog is naar het volgende dorp. Op lange ritten kom je soms langs een herberg met een stal. Het smalle pad dat het moeras in loopt, kan zomaar bij een heksenhut uitkomen.",
+    "signpost": "Een cartograaf en een paard bij de wegwijzer",
+    "roadsMore": "Waar de wegen naartoe leiden",
+    "editorTitle": "De weg naar de toekomstige haven",
+    "editor": "Kies op de kaart een baai voor je haven. Al voordat je de serverwereld aanmaakt, kun je een weg vanaf het buurdorp naar de kust trekken en het startpunt naar de toekomstige kade verplaatsen.",
+    "editorMore": "Een plan op de server gebruiken",
+    "calculator": "Materiaal berekenen",
+    "how": "Je eerste pad",
+    "upgrade": "Een pad verbreden",
+    "care": "Reparaties en betoveringen",
+    "bridge": "Bruggen en herbergen",
+    "bonus": "Snelheid te voet en te paard",
+    "addRoad": "Een weg toevoegen",
+    "server": "Het plan naar de server kopiëren",
+    "dirt": "Aangestampte aarde",
+    "gravel": "Grind",
+    "stone": "Kasseien",
+    "bricks": "Steenbakstenen",
+    "swing": "Het bordje zwaait als je er met je hoofd tegen stoot."
+  }
+}

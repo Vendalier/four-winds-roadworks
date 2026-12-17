@@ -30,58 +30,45 @@ import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
-import net.minecraftforge.fml.event.server.FMLServerAboutToStartEvent;
 import net.minecraftforge.fml.event.server.FMLServerStartedEvent;
 import net.minecraftforge.fml.event.server.FMLServerStoppedEvent;
 import net.minecraftforge.fml.server.ServerLifecycleHooks;
 
 /** The rammers' side of Forge 1.16.5: registering, the server's events, and asking the claim mods. */
 final class ToolLoader {
+    /** What {@link #place} did. */
+    static final int PLACED = 0, NOT_SET = 1, REFUSED = 2;
     private static final Map<String,GameRules.Key<GameRules.BooleanValue>> RULES = new HashMap<>();
-
-    /** The creative tab, "Four Winds Roadworks": the rammers, the pack and the paving, in that order. */
-    static final CreativeModeTab TAB = new CreativeModeTab(FourWinds.ID) {
-        @Override public ItemStack makeIcon() { return new ItemStack(RoadTools.rammer(RoadGrade.ROAD)); }
-
-        @Override public void fillItemList(NonNullList<ItemStack> items) {
-            for (Item item : RoadTools.tabItems()) items.add(new ItemStack(item));
-        }
-    };
 
     private ToolLoader() {}
 
     static void register(IEventBus modBus) {
         RoadTools.init();
-        modBus.addGenericListener(Block.class, (RegistryEvent.Register<Block> event) ->
-                RoadTools.registerBlocks((name, block) -> event.getRegistry().register(block.setRegistryName(FourWinds.id(name)))));
-        modBus.addGenericListener(Item.class, (RegistryEvent.Register<Item> event) ->
-                RoadTools.registerItems((name, item) -> event.getRegistry().register(item.setRegistryName(FourWinds.id(name)))));
+        ToolApi.tab = new CreativeModeTab(FourWinds.ID) {
+            @Override public ItemStack makeIcon() { return new ItemStack(RoadTools.rammer(RoadGrade.ROAD)); }
+            @Override public void fillItemList(NonNullList<ItemStack> items) { ToolApi.fillTab(items); }
+        };
+        modBus.addGenericListener(Block.class, (RegistryEvent.Register<Block> event) -> RoadTools.register(RoadApi.BLOCK,
+                (name, value) -> event.getRegistry().register(((Block)value).setRegistryName(FourWinds.id(name)))));
+        modBus.addGenericListener(Item.class, (RegistryEvent.Register<Item> event) -> RoadTools.register(ToolApi.ITEM,
+                (name, value) -> event.getRegistry().register(((Item)value).setRegistryName(FourWinds.id(name)))));
         IEventBus bus = MinecraftForge.EVENT_BUS;
         bus.addListener((TickEvent.ServerTickEvent event) -> {
             if (event.phase == TickEvent.Phase.END) RoadTools.serverTick(ServerLifecycleHooks.getCurrentServer());
         });
-        bus.addListener((RegisterCommandsEvent event) -> RoadTools.registerCommands(event.getDispatcher()));
-        bus.addListener((FMLServerAboutToStartEvent event) -> RoadTools.serverStarting());
+        bus.addListener((RegisterCommandsEvent event) -> RammerSwitch.register(event.getDispatcher()));
         bus.addListener((FMLServerStartedEvent event) -> RoadTools.serverStarted(event.getServer()));
         bus.addListener((FMLServerStoppedEvent event) -> RoadTools.serverStopped());
     }
 
-    // ---- what the blocks and items are made with --------------------------------------------------------------
-
     /** Earth roads dig as earth does, by shovel; paved ones need a pickaxe, as stone does. */
-    static BlockBehaviour.Properties roadProperties(RoadGrade grade) {
-        BlockBehaviour.Properties properties = BlockBehaviour.Properties.of(grade.rock ? Material.STONE : Material.DIRT,
-                grade == RoadGrade.TRACK ? MaterialColor.DIRT : MaterialColor.STONE).strength((float)grade.strength())
-                .sound(grade.rock ? SoundType.STONE : SoundType.GRAVEL).harvestTool(grade.rock ? ToolType.PICKAXE : ToolType.SHOVEL)
+    static BlockBehaviour.Properties roadProperties(boolean stoneColour, float strength, boolean paved) {
+        BlockBehaviour.Properties properties = BlockBehaviour.Properties.of(paved ? Material.STONE : Material.DIRT,
+                stoneColour ? MaterialColor.STONE : MaterialColor.DIRT).strength(strength)
+                .sound(paved ? SoundType.STONE : SoundType.GRAVEL).harvestTool(paved ? ToolType.PICKAXE : ToolType.SHOVEL)
                 .harvestLevel(0);
-        return grade.rock ? properties.requiresCorrectToolForDrops() : properties;
+        return paved ? properties.requiresCorrectToolForDrops() : properties;
     }
-
-    static Item.Properties itemProperties() { return new Item.Properties().tab(TAB); }
-
-    static boolean hasBlockEntity(BlockState state) { return state.hasTileEntity(); }
-
-    // ---- the game rule ---------------------------------------------------------------------------------------
 
     /** Forge makes {@code GameRules.register} public; the boolean rule's factory is still private. */
     @SuppressWarnings("unchecked")
@@ -97,8 +84,6 @@ final class ToolLoader {
 
     static boolean gameRuleOn(ServerLevel level, String name) { return level.getGameRules().getBoolean(RULES.get(name)); }
 
-    // ---- the claim mods ------------------------------------------------------------------------------------
-
     /** The player may break this block by hand here: Forge's {@code BreakEvent}, which claim mods cancel. */
     static boolean mayBreak(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state) {
         return !MinecraftForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, pos, state, player));
@@ -109,14 +94,14 @@ final class ToolLoader {
         // What is there is asked as a break first, as on Fabric: a claim mod may guard only placings into air (Open Parties
         // and Claims does), and the road replaces the ground.
         BlockState was = level.getBlockState(pos);
-        if (!was.isAir() && !mayBreak(level, player, pos, was)) return RammerPlatform.REFUSED;
+        if (!was.isAir() && !mayBreak(level, player, pos, was)) return REFUSED;
         BlockSnapshot before = BlockSnapshot.create(level.dimension(), level, pos, flags);
-        if (!level.setBlock(pos, state, flags)) return RammerPlatform.NOT_SET;
+        if (!level.setBlock(pos, state, flags)) return NOT_SET;
         if (ForgeEventFactory.onBlockPlace(player, before, Direction.UP)) {
             before.restore(true, false);
-            return RammerPlatform.REFUSED;
+            return REFUSED;
         }
-        return RammerPlatform.PLACED;
+        return PLACED;
     }
 
     // ---- for RammerCheck -------------------------------------------------------------------------------------

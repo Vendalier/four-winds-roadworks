@@ -2,8 +2,8 @@ package dev.fourwinds.roads;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.core.Holder;
-import net.minecraft.tags.TagKey;
+import net.minecraft.core.*; // on demand: 1.16.5 has its own Holder, see ports/README.md
+import net.minecraft.tags.*; // on demand: 1.16.5 has its own TagKey, see ports/README.md
 import net.minecraft.world.level.biome.Biome;
 import static dev.fourwinds.roads.RoadLayout.Point;
 

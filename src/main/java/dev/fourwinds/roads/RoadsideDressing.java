@@ -13,8 +13,10 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CrossCollisionBlock;
 import net.minecraft.world.level.block.DoublePlantBlock;
-import net.minecraft.world.level.block.LayeredCauldronBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.MushroomBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
@@ -75,6 +77,8 @@ final class RoadsideDressing {
         woods(route,look,from,to);
         fields(route,look,from,to);
         verge(route,look,from,to);
+        // Last, with salts of its own, so every piece planned above keeps its place.
+        lights(route,look,from,to);
     }
 
     private long salt(Route route,long kind) {
@@ -82,6 +86,18 @@ final class RoadsideDressing {
     }
 
     private boolean owns(Point p) { return terrain.owns(p); }
+
+    /** Rows of road before a village that its avenue's switch covers. */
+    private static final int AVENUE_BOX=120;
+
+    // The value of a switch for the small things of this chunk: plants and lights each stand within one chunk, or
+    // reach a few blocks into the next, so the chunk and a margin of 16 blocks is their land.
+    private <T> T here(RoadConfig.Key<T> key) {
+        if (!key.varies()) return key.get();
+        var chunk=RoadCompat.center(terrain.level);
+        int x=RoadCompat.midX(chunk),z=RoadCompat.midZ(chunk);
+        return key.at(x-24,z-24,x+24,z+24);
+    }
 
     private boolean free(Point p) { return !claimed.contains(p) && !furniture.boundaryAt(p); }
 
@@ -130,7 +146,7 @@ final class RoadsideDressing {
         long key=Column.key(p.x()>>2,p.z()>>2);
         var known=floras.get(key);
         if (known==null) {
-            known=RoadsideFlora.of(terrain.level.getNoiseBiome(p.x()>>2,y>>2,p.z()>>2));
+            known=RoadsideFlora.of(RoadCompat.noiseBiome(terrain.level,p.x()>>2,y>>2,p.z()>>2));
             floras.put(key,known);
         }
         return known;
@@ -393,7 +409,7 @@ final class RoadsideDressing {
     // The last stretch before a village: trees planted on both sides at uneven spacing, of mixed age, with gaps, and
     // nearer the gate a few lamps on posts on one side.
     private void avenue(Route route,RouteCharacter look,int from,int to) {
-        if (tfc || !RoadConfig.AVENUES.get()) return;
+        if (tfc || !RoadConfig.AVENUES.varies() && !RoadConfig.AVENUES.get()) return;
         var road=look.road();
         if (road.head().kind()!=Route.End.VILLAGE && road.tail().kind()!=Route.End.VILLAGE) return;
         long roadSalt=seed^(road.leg(0).route()*0x2545f4914f6cdd1dL);
@@ -402,6 +418,8 @@ final class RoadsideDressing {
             int d=toVillage(look,t);
             if (d>80) continue;
             int end=villageEnd(look,t);
+            // The whole avenue of a village's end is planted or not: it covers the last stretch of road before it.
+            if (!RoadSites.on(RoadConfig.AVENUES,road,end==0?0:road.length()-1,AVENUE_BOX)) continue;
             int reach=40+roll(roadSalt,end,7,41);
             if (d>=26 && d<=reach) for (int side=-1;side<=1;side+=2) tree(route,look,t,d,side,roadSalt+end);
             if (d>=7 && d<=22) {
@@ -492,7 +510,7 @@ final class RoadsideDressing {
                 int top=roll(salt+4,cell,0,100);
                 boolean dark=flora==RoadsideFlora.DARK || flora==RoadsideFlora.PALE;
                 if (dark && top<30) parts.add(new Part(p,ground+2,(top<20?Blocks.BROWN_MUSHROOM:Blocks.RED_MUSHROOM).defaultBlockState(),null,false));
-                else if (top<45) parts.add(new Part(p,ground+2,Blocks.MOSS_CARPET.defaultBlockState(),null,false));
+                else if (top<45) parts.add(new Part(p,ground+2,RoadCompat.MOSS_CARPET.defaultBlockState(),null,false));
                 add(parts,List.of(new Foot(p,ground,true,false)),null);
                 claim(p,true);
             }
@@ -631,7 +649,7 @@ final class RoadsideDressing {
         Integer ground=null;
         var parts=new ArrayList<Part>();
         var feet=new ArrayList<Foot>();
-        var water=Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL,3);
+        var water=RoadCompat.fullCauldron();
         for (int r=0;r<length;r++) {
             int row=t+r;
             Point q=route.eastWest()?new Point(row,crossing):new Point(crossing,row);
@@ -650,23 +668,227 @@ final class RoadsideDressing {
 
     // Ragged patches of the country's own plants on the soil of the verge, never on the road or in a village.
     private void verge(Route route,RouteCharacter look,int from,int to) {
-        if (tfc || !RoadConfig.VERGE_PLANTS.get()) return;
+        if (tfc || !here(RoadConfig.VERGE_PLANTS)) return;
         long salt=salt(route,0x91a);
+        boolean details=here(RoadConfig.VERGE_DETAILS);
         for (int t=from;t<=to;t++) {
             if (!furniture.rural(route,t)) continue;
             int grade=furniture.grade(route,t);
             for (int side=-1;side<=1;side+=2) for (int k=1;k<=4;k++) {
-                if (blotch(salt+side,t,k)<74) continue;
+                // The broken inner fringe follows the bend of the road. Leave long gaps and keep the
+                // same local flora, air, footing and structure checks as the outer patches.
+                boolean fringe=details && k<=2 && field(salt+83*side,t,k,9,2)>(k==1?48:64);
+                if (!fringe && blotch(salt+side,t,k)<74) continue;
                 Point p=verge(route,t,side,k);
                 if (!owns(p) || !free(p) || furniture.crowded(route,p) || nearSign(p,1)) continue;
                 var flora=flora(p,grade);
-                if (!flora.green() || roll(salt+3,p.x(),p.z(),100)>=flora.density()) continue;
+                if (!flora.green()) continue;
+                if (fringe && flora.woodland) {
+                    var litter=BlockIds.state("minecraft:leaf_litter");
+                    var state=litter==null?Blocks.FERN.defaultBlockState():
+                            RoadsideFlora.withFacing(RoadsideFlora.withInt(litter,"segment_amount",1+roll(salt+1,t,k,3)),
+                                    Direction.from2DDataValue(roll(salt+2,t,k,4)));
+                    plants.add(new Plant(p,grade,state));
+                    continue;
+                }
+                if (roll(salt+3,p.x(),p.z(),100)>=(fringe?Math.max(55,flora.density()):flora.density())) continue;
                 // A patch is mostly one plant, with a few others among it.
                 boolean patch=roll(salt+4,p.x(),p.z(),100)<65;
                 var state=patch?flora.plant(salt+5,Math.floorDiv(t,6),side*8+k/3):flora.plant(salt+6,p.x(),p.z());
                 if (state!=null) plants.add(new Plant(p,grade,state));
             }
         }
+    }
+
+    // ---- road lights ----------------------------------------------------------------------------------
+
+    /** What a road is lit with: a torch on a post by the bridges of a track, a lantern on a wooden post along a lane, a
+     * post of the country's stone along a trunk road, dressed stone in pairs along an imperial highway. */
+    private enum Light { TORCH, WOOD, STONE, IMPERIAL }
+
+    /** Rows between two lights on a lonely stretch, before the shift each light gets. */
+    private static final int WOOD_SPACING=96, STONE_SPACING=72, IMPERIAL_SPACING=64;
+    /** Percent of roads, and of areas, that have no lights at all. */
+    private static final int DARK_ROADS=20, DARK_AREAS=33;
+    /** No light nearer a village than this along the road: its own lamps light the last stretch. */
+    private static final int CLEAR_OF_VILLAGE=100;
+    private static final long LIGHT_SALT=0x11647_3c6ef372L, DARK_AREA_SALT=0x0da7_a4ea5L;
+
+    // Lanterns along the roads at night: at crossroads, at the ends of bridges and now and then on a lonely stretch,
+    // never so regularly that they read as a pattern. Every lantern hangs from an arm (rule R16 of the building guide).
+    private void lights(Route route,RouteCharacter look,int from,int to) {
+        if (tfc || !here(RoadConfig.ROAD_LIGHTS) || look.importance()==RouteImportance.ANCIENT) return;
+        Light kind=switch (route.tier()) {
+            case TRACK -> here(RoadConfig.LIGHTS_ON_TRACKS)?Light.TORCH:null;
+            case LANE -> here(RoadConfig.LIGHTS_ON_LANES)?Light.WOOD:null;
+            case TRUNK -> !here(RoadConfig.LIGHTS_ON_HIGHWAYS)?null:look.imperial()?Light.IMPERIAL:Light.STONE;
+        };
+        if (kind==null) return;
+        var road=look.road();
+        long roadSalt=seed^LIGHT_SALT^(road.leg(0).route()*0x3c6ef372fe94f82bL);
+        if (roll(roadSalt,0,0,100)<DARK_ROADS) return;
+        // One height for every post of a road, so its lights read as one set.
+        boolean tall=roll(roadSalt,1,0,2)==0;
+        double density=here(RoadConfig.ROAD_LIGHT_DENSITY);
+        int keep=(int)Math.round(60*density);   // percent of the lonely spots that get a light: 60 by default
+        int spacing=kind==Light.IMPERIAL?IMPERIAL_SPACING:kind==Light.STONE?STONE_SPACING:WOOD_SPACING;
+        var lane=terrain.survey(route);
+        for (int t=from;t<=to;t++) {
+            if (!route.contains(t) || toVillage(look,t)<=CLEAR_OF_VILLAGE || darkArea(look,t)) continue;
+            int s=look.alongRoad(t);
+            boolean light=false;
+            if (kind!=Light.TORCH) {
+                int cell=Math.floorDiv(s,spacing);
+                light=s==cell*spacing+roll(roadSalt+2,cell,0,spacing/3) && roll(roadSalt+3,cell,0,100)<keep
+                        && furniture.rural(route,t) && route.fromStop(t)>16;
+            }
+            if (!light && kind!=Light.TORCH && here(RoadConfig.LIGHTS_AT_CROSSROADS)) light=nearCrossroads(route,t,roadSalt,density);
+            if (!light && here(RoadConfig.LIGHTS_AT_BRIDGES)) light=bridgeEnd(lane,t,roadSalt,density);
+            if (!light) continue;
+            int first=roll(roadSalt+4,s,0,2)==0?-1:1;
+            if (kind==Light.IMPERIAL) { lantern(route,look,t,first,kind,tall); lantern(route,look,t,-first,kind,tall); }
+            else if (!lantern(route,look,t,first,kind,tall)) lantern(route,look,t,-first,kind,tall);
+        }
+    }
+
+    // About a third of the areas light no road: the light depends on who keeps the roads there.
+    private boolean darkArea(RouteCharacter look,int t) {
+        var region=look.region(t);
+        return roll(seed^DARK_AREA_SALT,region.ax(),region.az(),100)<DARK_AREAS;
+    }
+
+    // A few rows short of an end where the road meets a crossroads or a trunk road.
+    private static boolean nearCrossroads(Route route,int t,long salt,double density) {
+        int chance=(int)Math.round(65*Math.min(density,1.5));
+        for (int end=0;end<2;end++) {
+            var terminal=end==0?route.first():route.last();
+            if (terminal.kind()!=Route.End.WAYPOINT && terminal.kind()!=Route.End.TEE) continue;
+            int at=terminal.point().along(route.eastWest());
+            int row=end==0?route.start()+6+roll(salt+5,at,0,3):route.end()-6-roll(salt+5,at,0,3);
+            if (t==row && roll(salt+6,at,end,100)<chance) return true;
+        }
+        return false;
+    }
+
+    // Two rows onto firm ground from either end of a bridge or viaduct.
+    private static boolean bridgeEnd(RouteSurvey lane,int t,long salt,double density) {
+        int chance=(int)Math.round(70*Math.min(density,1.4));
+        for (int dir=-1;dir<=1;dir+=2) {
+            if (lane.raised(t) || lane.raised(t+dir) || lane.raised(t+2*dir) || !lane.raised(t+3*dir)) continue;
+            if (roll(salt+7,t,dir,100)<chance) return true;
+        }
+        return false;
+    }
+
+    /** The direction from a column on this side of the road towards the road. */
+    private static Direction towardRoad(Route route,int side) {
+        return route.eastWest()?(side>0?Direction.NORTH:Direction.SOUTH):(side>0?Direction.WEST:Direction.EAST);
+    }
+
+    // The post stands two columns out from the edge of the road, the lantern hangs over the column between them.
+    private boolean lantern(Route route,RouteCharacter look,int t,int side,Light kind,boolean tall) {
+        if (raised(route,t,2) || nearStation(route,t,8)) return false;
+        var lane=terrain.survey(route);
+        int edge=terrain.finish.edge(route,t,side);
+        Point post=lane.point(t,edge+2*side),arm=lane.point(t,edge+side);
+        if (!owns(post) || !owns(arm) || !free(post) || !free(arm) || nearSign(post,2)
+                || furniture.crowded(route,post) || furniture.crowded(route,arm)) return false;
+        int grade=furniture.grade(route,t);
+        Integer ground=furniture.level(post,grade),under=furniture.level(arm,grade);
+        if (ground==null || under==null || under>ground) return false;
+        var parts=new ArrayList<Part>();
+        int g=ground;
+        if (kind==Light.TORCH) {
+            var fence=lightWood(look,t)[1].defaultBlockState();
+            parts.add(new Part(post,g+1,fence,null,false));
+            parts.add(new Part(post,g+2,fence,null,false));
+            parts.add(new Part(post,g+3,Blocks.TORCH.defaultBlockState(),null,false));
+            add(parts,List.of(new Foot(post,g,false,false)),null);
+            claim(post,true);
+            return true;
+        }
+        Direction in=towardRoad(route,side);
+        int top=g+(tall?4:3);
+        BlockState foot,shaft,cap;
+        BlockState beam=connect(lightWood(look,t)[1].defaultBlockState(),in.getOpposite());
+        switch (kind) {
+            case WOOD -> {
+                if (look.style(t)==RoadStyle.DESERT) {
+                    foot=Blocks.CUT_SANDSTONE.defaultBlockState();
+                    shaft=Blocks.SANDSTONE_WALL.defaultBlockState();
+                    cap=Blocks.CHISELED_SANDSTONE.defaultBlockState();
+                    beam=corbel(Blocks.SANDSTONE_STAIRS,in);
+                } else {
+                    var wood=lightWood(look,t);
+                    foot=upright(wood[0].defaultBlockState());
+                    shaft=wood[1].defaultBlockState();
+                    cap=connect(shaft,in);
+                }
+            }
+            case STONE -> {
+                var region=look.region(t);
+                foot=region.kerb().block().defaultBlockState();
+                shaft=(switch (region.wall()) {
+                    case COBBLE -> Blocks.COBBLESTONE_WALL; case MOSSY -> Blocks.MOSSY_COBBLESTONE_WALL; case STONE_BRICK -> Blocks.STONE_BRICK_WALL;
+                }).defaultBlockState();
+                cap=region.kerb().dressed().defaultBlockState();
+                // The arm is of the post's own stone, as on an imperial light: a timber arm on a stone post looked
+                // like a stray fence post beside the cap.
+                beam=corbel(switch (region.wall()) {
+                    case COBBLE -> Blocks.COBBLESTONE_STAIRS; case MOSSY -> Blocks.MOSSY_COBBLESTONE_STAIRS; case STONE_BRICK -> Blocks.STONE_BRICK_STAIRS;
+                },in);
+            }
+            default -> {
+                foot=Blocks.CHISELED_STONE_BRICKS.defaultBlockState();
+                shaft=Blocks.STONE_BRICK_WALL.defaultBlockState();
+                cap=Blocks.STONE_BRICKS.defaultBlockState();
+                beam=corbel(Blocks.STONE_BRICK_STAIRS,in);
+            }
+        }
+        parts.add(new Part(post,g+1,foot,null,false));
+        for (int y=g+2;y<top;y++) parts.add(new Part(post,y,shaft,null,false));
+        parts.add(new Part(post,top,cap,null,false));
+        parts.add(new Part(arm,top,beam,null,false));
+        if (tall) parts.add(new Part(arm,top-1,CHAIN.defaultBlockState(),null,false));
+        parts.add(new Part(arm,tall?top-2:top-1,RoadCompat.hangingLantern(),null,false));
+        add(parts,List.of(new Foot(post,g,false,false)),null);
+        claim(post,true);
+        claim(arm,false);
+        return true;
+    }
+
+    /** A corbel: an upside-down stair, its full side against the post, which stands away from the road. */
+    private static BlockState corbel(Block stairs,Direction towardRoad) {
+        return stairs.defaultBlockState().setValue(StairBlock.FACING,towardRoad.getOpposite()).setValue(StairBlock.HALF,Half.TOP);
+    }
+
+    /** A chain to hang a lantern from: an iron chain on 26.x, where the copper ones came in. */
+    private static final Block CHAIN=BlockIds.first("minecraft:iron_chain","minecraft:chain");
+
+    // The post and the beam of a wooden light: spruce in the snow, acacia in the savanna, bamboo in the jungle where the
+    // game has it, dark oak in the deep forest; elsewhere the area's own timber.
+    private Block[] lightWood(RouteCharacter look,int t) {
+        return switch (look.style(t)) {
+            case SNOWY -> new Block[]{Blocks.STRIPPED_SPRUCE_LOG,Blocks.SPRUCE_FENCE};
+            case SAVANNA -> new Block[]{Blocks.STRIPPED_ACACIA_LOG,Blocks.ACACIA_FENCE};
+            case JUNGLE -> new Block[]{BlockIds.or("minecraft:stripped_bamboo_block",Blocks.STRIPPED_JUNGLE_LOG),
+                    BlockIds.or("minecraft:bamboo_fence",Blocks.JUNGLE_FENCE)};
+            case DEEP_FOREST -> new Block[]{Blocks.STRIPPED_DARK_OAK_LOG,Blocks.DARK_OAK_FENCE};
+            default -> { var wood=timber(look,t); yield new Block[]{wood.log(),wood.fence()}; }
+        };
+    }
+
+    private static BlockState upright(BlockState state) {
+        return state.hasProperty(RotatedPillarBlock.AXIS)?state.setValue(RotatedPillarBlock.AXIS,Direction.Axis.Y):state;
+    }
+
+    // A fence joined on one side: the generator places blocks without updating their neighbours, so the join is set here.
+    private static BlockState connect(BlockState fence,Direction side) {
+        var property=switch (side) {
+            case NORTH -> CrossCollisionBlock.NORTH; case SOUTH -> CrossCollisionBlock.SOUTH;
+            case EAST -> CrossCollisionBlock.EAST; default -> CrossCollisionBlock.WEST;
+        };
+        return fence.hasProperty(property)?fence.setValue(property,true):fence;
     }
 
     // ---- building -------------------------------------------------------------------------------------
@@ -684,11 +906,11 @@ final class RoadsideDressing {
         var level=terrain.level;
         var pos=new BlockPos(foot.p().x(),foot.ground(),foot.p().z());
         var floor=level.getBlockState(pos);
-        if (floor.hasBlockEntity() || !RoadBlocks.naturalGround(floor) || !floor.isFaceSturdy(level,pos,Direction.UP)
+        if (RoadCompat.hasBlockEntity(floor) || !RoadBlocks.naturalGround(floor) || !floor.isFaceSturdy(level,pos,Direction.UP)
                 || foot.soil() && !RoadBlocks.softVerge(floor)
                 || terrain.protectedAt(foot.p(),foot.ground(),foot.ground()+3,foot.approach())) return false;
         var above=level.getBlockState(pos.above());
-        return !above.hasBlockEntity() && !above.is(BlockTags.LOGS) && (above.isAir() || RoadBlocks.canClear(above));
+        return !RoadCompat.hasBlockEntity(above) && !above.is(BlockTags.LOGS) && (above.isAir() || RoadBlocks.canClear(above));
     }
 
     private boolean place(Piece piece) {
@@ -702,7 +924,7 @@ final class RoadsideDressing {
             if (!terrain.reachable(pos) || !terrain.owns(part.p()) || terrain.protectedAt(part.p(),part.y(),part.y(),approach)) return false;
             var old=level.getBlockState(pos);
             if (old.isAir()) continue;
-            if (old.hasBlockEntity() || !old.getFluidState().isEmpty()) return false;
+            if (RoadCompat.hasBlockEntity(old) || !old.getFluidState().isEmpty()) return false;
             if (part.crown() && old.is(BlockTags.LEAVES)) { skip[i]=true; continue; }
             if (old.is(BlockTags.LOGS) || old.is(BlockTags.LEAVES) || !RoadBlocks.canClear(old)) return false;
         }
@@ -735,14 +957,14 @@ final class RoadsideDressing {
         var pos=new BlockPos.MutableBlockPos(p.x(),plant.grade()+3,p.z());
         int floor=Integer.MIN_VALUE;
         for (int y=plant.grade()+3;y>=plant.grade()-3;y--) {
-            var state=level.getBlockState(pos.setY(y));
+            var state=level.getBlockState(RoadCompat.atY(pos, y));
             if (state.isAir()) continue;
-            if (!state.hasBlockEntity() && RoadBlocks.naturalGround(state) && state.isFaceSturdy(level,pos,Direction.UP)) floor=y;
+            if (!RoadCompat.hasBlockEntity(state) && RoadBlocks.naturalGround(state) && state.isFaceSturdy(level,pos,Direction.UP)) floor=y;
             break;
         }
         if (floor==Integer.MIN_VALUE || terrain.protectedAt(p,floor,floor+2,false)) return false;
-        var ground=level.getBlockState(pos.setY(floor));
-        var at=pos.setY(floor+1).immutable();
+        var ground=level.getBlockState(RoadCompat.atY(pos, floor));
+        var at=RoadCompat.atY(pos, floor+1).immutable();
         // Open to the sky but for leaves: never inside a bank raised over the verge, nor in a hollow under an overhang.
         if (!level.getBlockState(at).isAir() || at.getY()<level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,p.x(),p.z())) return false;
         var state=plant.state();

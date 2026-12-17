@@ -17,6 +17,9 @@ import static dev.fourwinds.roads.RoadLayout.Point;
 final class NetworkDump {
     private static final String AREA=System.getProperty("fourwinds.dumpNetwork"), PROBE=System.getProperty("fourwinds.dumpProbe");
     private static final boolean SPANS=Boolean.getBoolean("fourwinds.dumpSpans"), SHORE=Boolean.getBoolean("fourwinds.dumpShore");
+    // -Dfourwinds.dumpChains ends each route line with the two ends of the whole road it is a leg of, so the legs of one
+    // road can be told from two roads.
+    private static final boolean CHAINS=Boolean.getBoolean("fourwinds.dumpChains");
     private final RoadNetwork network;
     private final int sea;
     private volatile boolean written;
@@ -82,6 +85,12 @@ final class NetworkDump {
             Point p=r.point(t,0);
             int mark=survey==null?0:survey.span(t)!=null?1:survey.viaduct(t)!=null?2:0;
             line.append(' ').append(p.x()).append(',').append(p.z()).append(',').append(mark);
+        }
+        if (CHAINS) {
+            var head=r.chain().head().point();
+            var tail=r.chain().tail().point();
+            line.append(" chain=").append(head.x()).append(':').append(head.z()).append(':').append(tail.x()).append(':').append(tail.z())
+                    .append(':').append(r.chain().plan());
         }
         out.println(line);
     }

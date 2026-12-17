@@ -20,6 +20,16 @@ final class WaysidePlan {
         return footing(true,u,v) || Math.abs(u)<=1 && (v>=2 && v<=4 || u==0 && v<2);
     }
 
+    /** Allow one block of rise for a high threshold or a majority of high columns.
+     * The caller checks support and clearance across the whole footprint first. */
+    static boolean lift(boolean shelter,int raised,boolean thresholdHigh) {
+        return thresholdHigh || 2*raised>(2*half(shelter)+1)*(back(shelter)+1);
+    }
+
+    static boolean framedFloor(boolean shelter,int u,int v) {
+        return floor(shelter,u,v) || Math.abs(u)==1 && v==(shelter?1:0);
+    }
+
     static void draw(boolean shelter,Builder b) {
         if (!shelter) {
             b.place(-1,1,1,Piece.LOW_STEP);

@@ -27,6 +27,27 @@ final class RouteStabilityCheck {
         assert fingerprint==fingerprint() : "the route planner gives different answers to the same question";
         assert fingerprint==ROUTES : "the route planner now lays roads differently (fingerprint "+fingerprint
                 +"L). A patch release must not move the roads of existing worlds.";
+
+        // Two equally good ways round a lake. A building on the southern shore changes
+        // the choice for that search alone. The original tie must still break to the south.
+        assert detourAtMidpoint(false)==368;
+        assert detourAtMidpoint(true)==-368;
+        assert detourAtMidpoint(false)==368;
+    }
+
+    private static int detourAtMidpoint(boolean blocked) {
+        var ground=new RoutePlanner.Ground() {
+            public int height(int x,int z) { return 70; }
+            public boolean wet(int x,int z) { return Math.abs(x)<128 && Math.abs(z)<352; }
+            public boolean sea(int x,int z) { return wet(x,z); }
+            public int occupied(int x,int z,int y) { return blocked && Math.abs(x)<224 && z>0?1000:0; }
+        };
+        var legs=RoutePlanner.detour(new Point(-960,0),new Point(960,0),4,70,70,ground);
+        assert legs!=null : "lost the dry detour";
+        for (var leg:legs) {
+            if (leg.eastWest() && leg.start()<=0 && leg.end()>=0) return leg.centers()[-leg.start()];
+        }
+        throw new AssertionError("the detour never reached x=0");
     }
 
     static long fingerprint() {

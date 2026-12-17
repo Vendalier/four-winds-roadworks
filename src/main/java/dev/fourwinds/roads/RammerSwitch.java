@@ -28,6 +28,8 @@ final class RammerSwitch {
                 .executes(context -> report(context.getSource()))
                 .then(Commands.literal("on").executes(context -> set(context.getSource(), false)))
                 .then(Commands.literal("off").executes(context -> set(context.getSource(), true)))));
+        RoadLocate.register(dispatcher);
+        RoadConfigCommand.register(dispatcher);
     }
 
     private static int report(CommandSourceStack source) {

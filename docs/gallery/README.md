@@ -1,57 +1,93 @@
-# Screenshots
+# Four Winds Roadworks 0.7.0
 
-[Back to the mod](../../README.md) · [Russian edition](README.ru.md)
+[Back to the mod](../../README.md) · [Русский](README.ru.md)
 
-## Rammers (0.5)
+## Rammers
 
-Minecraft 1.21.1 on NeoForge, vanilla seed `38473917`, Complementary Reimagined. Every road here was laid by hand with the rammers.
+[![The wooden rammer lays a three-block dirt track.](track.jpg)](track.jpg)
 
-[![A player walks across a meadow with an iron rammer, and a cobbled road appears under their feet](rammer-laying.gif)](rammer-laying.gif)
+The wooden rammer lays a three-block dirt track.
 
-[![A track, a lane and a road step down grassy terraces, each following the ground](rammer-slope.jpg)](rammer-slope.jpg)
+[![An iron rammer widens the same track to five blocks.](cobbles.jpg)](cobbles.jpg)
 
-[![Four roads laid with the wooden, stone, iron and diamond rammers run side by side down to a bay](rammer-roads.jpg)](rammer-roads.jpg)
+An iron rammer widens the same track to five blocks.
 
-[![A stone-brick highway laid with the diamond rammer runs down to a bay](rammer-highway.jpg)](rammer-highway.jpg)
+[![A second pass replaces dirt with cobbles.](paving.jpg)](paving.jpg)
 
-[![The mod's creative tab with the four rammers, the paving and the paving pack, and the iron rammer's tooltip](rammer-tab.png)](rammer-tab.png)
+A second pass replaces dirt with cobbles.
 
-## The roads of 0.4
+[![The finished street meets the main road.](street.jpg)](street.jpg)
 
-Minecraft 1.21.1, vanilla seed `-8631096647508339464`, Complementary Reimagined. Nothing was built or placed by hand.
+The finished street meets the main road.
 
-[![An inn with a smoking chimney beside a road across the savanna](inn.jpg)](inn.jpg)
+## Generated roads
 
-[![A crossroads of two old imperial highways in the forest, with a roofed well, a stone trough and a notice board](well.jpg)](well.jpg)
+[![The road into a savanna village.](village-gate.jpg)](village-gate.jpg)
 
-[![An old imperial highway climbs to a cairn at the top of a savanna pass](cairn.jpg)](cairn.jpg)
+The road into a savanna village.
 
-[![A rutted track across the savanna, with a sign warning of the pillager outpost it leads to](savanna-track.jpg)](savanna-track.jpg)
+[![A trunk road through the forest.](forest-road.jpg)](forest-road.jpg)
 
-[![A lane enters a village under a timber gate, past a roofed signpost and a lamp](village-gate.jpg)](village-gate.jpg)
+A trunk road through the forest.
 
-[![A road through a dark oak forest](forest-road.jpg)](forest-road.jpg)
+[![A signpost at a fork in the road.](crossroads.jpg)](crossroads.jpg)
 
-## From above
+A signpost at a fork in the road.
 
-Version 0.4.1 on the same seed, 3 km round the world spawn, drawn block by block from the saved world with [draw_map.py](../../tools/draw_map.py).
+[![The river crossing seen from the bank.](arch.jpg)](arch.jpg)
 
-[![Trunk roads, lanes and tracks joining villages, landmarks and crossroads, drawn over a map of the land](map-network.jpg)](map-network.jpg)
+The river crossing seen from the bank.
 
-[![Two trunk roads, a lane and a track meet at a crossroads, and the lane crosses a river on a timber bridge](map-crossroads.png)](map-crossroads.png)
+[![On horseback across the stone arches.](rider.jpg)](rider.jpg)
 
-[![Two lanes leave a village across open grassland](map-village.png)](map-village.png)
+On horseback across the stone arches.
 
-## Travellers
+[![A roadside inn at sunset.](inn.jpg)](inn.jpg)
 
-Version 0.1.0 on the same seed, with Complementary Reimagined and Fresh Animations. The travellers and animals were placed for the shots.
+A roadside inn at sunset.
 
-[![Trader with llamas on a stone bridge](caravan.jpg)](caravan.jpg)
+[![Timber framing and hanging lanterns on a covered bridge.](covered.jpg)](covered.jpg)
 
-[![Cartographer at a signposted crossroads](crossroads.jpg)](crossroads.jpg)
+Timber framing and hanging lanterns on a covered bridge.
 
-[![Pillager patrol on a trunk road](patrol.jpg)](patrol.jpg)
+[![A caravan camp by the road in the savanna.](caravan.jpg)](caravan.jpg)
 
-[![Rider on a lakeside stone bridge](rider.jpg)](rider.jpg)
+A caravan camp by the road in the savanna.
 
-[![Shepherd on a timber bridge](shepherd.jpg)](shepherd.jpg)
+[![A well with a wooden roof.](well.jpg)](well.jpg)
+
+A well with a wooden roof.
+
+[![A stone cairn beside a jungle track.](cairn.jpg)](cairn.jpg)
+
+A stone cairn beside a jungle track.
+
+[![A forest pass in TerraFirmaCraft.](tfc.jpg)](tfc.jpg)
+
+A forest pass in TerraFirmaCraft.
+
+## Road editor
+
+[![The new trunk road on the map.](plan.jpg)](plan.jpg)
+
+The new trunk road on the map.
+
+[![The same route in the world, seen from above.](river.jpg)](river.jpg)
+
+The same route in the world, seen from above.
+
+[![Both routes use the same bridge.](shared.jpg)](shared.jpg)
+
+Both routes use the same bridge.
+
+[![The roads split on dry land.](fork.jpg)](fork.jpg)
+
+The roads split on dry land.
+
+[![The new branch reaches the cherry grove.](cherry.jpg)](cherry.jpg)
+
+The new branch reaches the cherry grove.
+
+---
+
+Minecraft Java 1.21.1, development builds of 0.7.0. The rammer demonstration and ride were staged in game. The five final shots follow the same route on seed 38473917. The editor connected the existing road near (819, 153) to (932, 17). The fork is at (842, 39). The other scenes come from different worlds. Shaders and time of day vary.

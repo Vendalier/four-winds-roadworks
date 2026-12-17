@@ -1,0 +1,13 @@
+# Shared files that have no counterpart on Minecraft 1.16.5.
+# Roads are built from a mixin after the game's own decoration: 1.16.5 has no placed features to add one to a biome with.
+dev/fourwinds/roads/RoadsFeature.java
+data/fourwindsroadworks/worldgen/configured_feature/roads.json
+data/fourwindsroadworks/worldgen/placed_feature/roads.json
+# The noise engine of 1.18: 1.16.5 has no NoiseChunk.
+dev/fourwinds/roads/mixin/PreliminarySurfaceMemoMixin.java
+# Other loaders and mods that have no release for 1.16.5.
+META-INF/neoforge.mods.toml
+data/fourwindsroadworks/neoforge/biome_modifier/roads.json
+data/tfc/tags/worldgen/placed_feature/in_biome/top_layer_modification.json
+data/minecraft/tags/block/mineable/pickaxe.json
+data/minecraft/tags/block/mineable/shovel.json

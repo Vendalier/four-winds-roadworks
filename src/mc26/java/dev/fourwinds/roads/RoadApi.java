@@ -44,6 +44,7 @@ public final class RoadApi {
     static <T> Registry<T> registry(RegistryAccess access, ResourceKey<Registry<T>> key) { return access.lookupOrThrow(key); }
     static <T> Optional<HolderSet.Named<T>> tag(Registry<T> registry, TagKey<T> key) { return registry.get(key); }
     static <T> Holder<T> holder(Registry<T> registry, ResourceKey<T> key) { return registry.getOrThrow(key); }
+    static <T> Optional<ResourceKey<T>> key(Registry<T> registry, T value) { return registry.getResourceKey(value); }
     /** A small plant: a flower, sapling, grass or bush that stands on the ground. Before 1.21.5 these were all BushBlocks. */
     static boolean plant(BlockState state) { return state.getBlock() instanceof VegetationBlock; }
 }

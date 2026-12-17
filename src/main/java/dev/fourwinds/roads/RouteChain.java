@@ -21,6 +21,8 @@ final class RouteChain {
     private final List<Boolean> turned=new ArrayList<>();
     private volatile Legs legs;
     private volatile RouteCharacter[] characters;
+    // Development aid for the network dump: which planner laid the road.
+    private volatile String plan="";
 
     private record Legs(Route[] routes,boolean[] reversed,int[] from,int length) {}
 
@@ -122,6 +124,9 @@ final class RouteChain {
         for (int i=1;i<l.routes().length;i++) bends[i-1]=l.from()[i];
         return bends;
     }
+
+    String plan() { return plan; }
+    RouteChain plan(String plan) { this.plan=plan; return this; }
 
     // ---- the road's character, worked out once ----------------------------------------------------------
 

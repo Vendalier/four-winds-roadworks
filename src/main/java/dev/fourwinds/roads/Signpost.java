@@ -17,6 +17,19 @@ record Signpost(Point p,int y,Route route,boolean toLast) {
 
     /** Every signpost that stands in or just beside the chunk being decorated. */
     static List<Signpost> near(RoadTerrain terrain,List<Route> routes,Point middle) {
+        return near(terrain,routes,middle,false);
+    }
+
+    /**
+     * The signposts as 0.6.1 and older placed them. Their own road kept them off any row where its edge was not
+     * worn a block wider, so most of them never stood. A crossroads well and notice board keep clear of these,
+     * so a crossroads begun with an older release is finished with the same well and board.
+     */
+    static List<Signpost> asBefore(RoadTerrain terrain,List<Route> routes,Point middle) {
+        return near(terrain,routes,middle,true);
+    }
+
+    private static List<Signpost> near(RoadTerrain terrain,List<Route> routes,Point middle,boolean asBefore) {
         var found=new ArrayList<Signpost>();
         for (Route route:routes) for (boolean first:new boolean[]{true,false}) {
             var kind=(first?route.first():route.last()).kind();
@@ -24,7 +37,9 @@ record Signpost(Point p,int y,Route route,boolean toLast) {
             // A forgotten road (from ruins, routing package) is on no signpost.
             if (route.chain().head().kind()==Route.End.RUIN) continue;
             if (route.point(first?route.start():route.end(),0).distanceTo(middle)>48) continue;
-            var sign=site(terrain,route,first,routes);
+            // Where an older release put a signpost, it stays there; the new rule only fills the road ends it left bare.
+            var sign=site(terrain,route,first,routes,true);
+            if (sign==null && !asBefore) sign=site(terrain,route,first,routes,false);
             if (sign!=null) found.add(sign);
         }
         return found;
@@ -32,11 +47,13 @@ record Signpost(Point p,int y,Route route,boolean toLast) {
 
     /**
      * A signpost stands a few blocks along the road from where it leaves a crossroads or a village, on a flat
-     * patch beside the verge, and points back along the road to wherever it leads.
+     * patch beside the verge, and points back along the road to wherever it leads. It stands next to the edge of
+     * its own road and at least a block clear of any other.
      */
-    private static Signpost site(RoadTerrain terrain,Route route,boolean first,List<Route> routes) {
+    private static Signpost site(RoadTerrain terrain,Route route,boolean first,List<Route> routes,boolean asBefore) {
         var lane=terrain.survey(route);
         int origin=first?route.start():route.end(),inward=first?1:-1;
+        var end=first?route.first():route.last();
         Signpost plinth=null;
         for (int reach:new int[]{9,11,13,16,20}) {
             int t=origin+reach*inward;
@@ -44,7 +61,10 @@ record Signpost(Point p,int y,Route route,boolean toLast) {
             int grade=lane.grade(t);
             for (int side:new int[]{-1,1}) {
                 Point p=lane.point(t,terrain.finish.edge(route,t,side)+side);
-                if (routes.stream().anyMatch(other->terrain.onRoad(other,p,1))) continue;
+                // 0.6.1 and older also held the post a block off its own road, so it stood only where the edge was
+                // worn a block wider.
+                if (routes.stream().anyMatch(other->terrain.onRoad(other,p,asBefore || !other.equals(route)?1:0))) continue;
+                if (!asBefore && end.kind()==Route.End.WAYPOINT && RoadSites.nearCrossroadsSite(terrain,end.point(),p)) continue;
                 int low=Integer.MAX_VALUE,high=Integer.MIN_VALUE;
                 for (int dx=-1;dx<=1;dx++) for (int dz=-1;dz<=1;dz++) {
                     int observed=terrain.surveyed(new Point(p.x()+dx,p.z()+dz));

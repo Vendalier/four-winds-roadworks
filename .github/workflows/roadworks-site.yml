@@ -1,0 +1,42 @@
+name: Roadworks website
+on:
+  pull_request:
+    paths: ['wiki/**', 'docs/gallery/**', 'src/main/resources/**', 'art/**', '.github/workflows/roadworks-site.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roadworks-site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r wiki/requirements.txt
+      - run: python wiki/build.py
+      - run: python wiki/test_site.py build/wiki
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/wiki
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - id: site
+        uses: actions/deploy-pages@v5

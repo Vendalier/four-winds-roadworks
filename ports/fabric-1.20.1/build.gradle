@@ -16,3 +16,7 @@ processResources {
     exclude 'META-INF/neoforge.mods.toml', 'data/fourwindsroadworks/neoforge/**'
     filesMatching('fabric.mod.json') { expand(modVersion: project.version, gameVersion: '1.20.1', javaVersion: '17', apiVersion: '0.92.0', loaderVersion: '0.15.6') }
 }
+
+// Mod Menu's two interfaces, to compile its Config button; they stay out of the jar (see ports/modmenu-api).
+sourceSets.main.java.srcDir('../modmenu-api/java')
+jar { exclude 'com/terraformersmc/**', 'io/github/prospector/**' }

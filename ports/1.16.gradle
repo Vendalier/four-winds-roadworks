@@ -1,43 +1,126 @@
+// Minecraft 1.16.5, Forge and Fabric.
+//
+// The shared sources in src/main serve this version too. Where 1.16.5 differs too far for a shim, src/mc1.16.5 holds
+// the file under the same path, and that file replaces the shared one in this build, as in ports/modern26.gradle.
+// Paths listed in src/mc1.16.5/dropped.txt are left out altogether.
 apply from: '../../gradle/release.gradle'
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(8)
-tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+def commonRoot = file('../..')
+// Later roots replace the same path from earlier ones.
+def roots = ['src/main', 'src/mc1.20-minus', 'src/mc1.19-minus', 'src/mc1.16.5'].collect { new File(commonRoot, it) }
+// The shared code is written in the Java of 1.18.2; Minecraft 1.16.5 runs on Java 8. See the jar tasks below.
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.compilerArgs += ['-Xmaxerrs', '5000'] }
 
-sourceSets.main.java.srcDirs('../legacy-common/src/main/java', '../../src/mc1.16.5/java', '../../src/mc1.19-minus/java', '../../src/mc1.20-minus/java')
-sourceSets.main.resources.srcDir('../../src/mc1.16.5/resources')
+def suppliedBy = [:]
+roots.eachWithIndex { root, index ->
+    ['java', 'resources'].each { kind ->
+        def dir = new File(root, kind)
+        if (dir.isDirectory()) dir.eachFileRecurse(groovy.io.FileType.FILES) {
+            suppliedBy[dir.toPath().relativize(it.toPath()).toString().replace(File.separator, '/')] = index
+        }
+    }
+    def dropped = new File(root, 'dropped.txt')
+    if (dropped.isFile()) dropped.readLines().collect { it.trim() }.findAll { it && !it.startsWith('#') }.each { suppliedBy[it] = Integer.MAX_VALUE }
+}
+def rootIndex = { File file -> roots.findIndexOf { file.toPath().startsWith(it.toPath()) } }
+def replaced = { element ->
+    def owner = suppliedBy[element.relativePath.pathString]
+    def index = rootIndex(element.file)
+    owner != null && index >= 0 && index < owner
+}
+
+roots.each { sourceSets.main.java.srcDir(new File(it, 'java')) }
+sourceSets.main.java.exclude(replaced)
+// The generator of 0.6.1 and older, for the worlds made with it; see Generation116.
 tasks.named('compileJava') {
-    source fileTree('../../src/main/java') {
-        include 'dev/fourwinds/roads/RoadLayout.java', 'dev/fourwinds/roads/RoadSection.java',
-                'dev/fourwinds/roads/BridgeBay.java', 'dev/fourwinds/roads/WaysidePlan.java', 'dev/fourwinds/roads/client/WaypostRenderer.java',
-                'dev/fourwinds/roads/client/WaypostModelIds.java', 'dev/fourwinds/roads/client/WaypostPart.java',
-                'dev/fourwinds/roads/client/WaypostMotion.java', 'dev/fourwinds/roads/client/WaypostSway.java'
+    source fileTree('../legacy-common/src/main/java') {
+        include 'dev/fourwinds/roads/LegacyRoads.java', 'dev/fourwinds/roads/LegacyHarbours.java',
+                'dev/fourwinds/roads/LegacyRoadside.java', 'dev/fourwinds/roads/PierLayout.java'
     }
 }
+roots.each { sourceSets.main.resources.srcDir(new File(it, 'resources')) }
+sourceSets.main.resources.exclude(replaced)
+// TerraFirmaCraft has no 1.16.5 version.
+sourceSets.main.resources.exclude('**/*_tfc.json')
+
+// Only so that "import org.slf4j.*" names a package: the Logger the code gets is the one in src/mc1.16.5.
+dependencies { compileOnly 'org.slf4j:slf4j-api:1.7.36' }
+
 processResources {
-    from('../../src/main/resources') {
-        include 'four-winds.png', 'assets/fourwindsroadworks/**'
-        // The rammers' road: dirt_path is grass_path on 1.16.5; rooted dirt is not in the game yet, plain dirt stands in.
-        filesMatching('assets/fourwindsroadworks/models/block/road/*.json') {
-            filter { String line -> line.replace('minecraft:block/dirt_path_', 'minecraft:block/grass_path_').replace('minecraft:block/rooted_dirt', 'minecraft:block/dirt') }
-        }
-        // Fabric's creative tab is named <mod>.<path>: the same name under that key too.
-        filesMatching('assets/fourwindsroadworks/lang/*.json') {
-            filter { String line -> line.contains('"itemGroup.fourwindsroadworks":') ? line + '\n' + line.replace('"itemGroup.fourwindsroadworks":', '"itemGroup.fourwindsroadworks.roadworks":') : line }
-        }
+    // Data folders have the names they had before 1.21.
+    eachFile { entry ->
+        entry.path = entry.path.replace('/tags/block/', '/tags/blocks/').replace('/tags/fluid/', '/tags/fluids/')
+                .replace('/advancement/', '/advancements/')
+                .replace('/recipe/', '/recipes/').replace('/tags/item/', '/tags/items/')
     }
-    // The rammers' item tags as on the newer versions; the block tags, which name blocks 1.16.5 lacks, are its own.
-    from('../../src/main/resources/data/fourwindsroadworks/tags/item') {
-        include 'paving/**', 'paving_pack.json', 'rammer_repair/**', 'ingredients/**'
-        into 'data/fourwindsroadworks/tags/items'
+    // The rammers' road: dirt_path is grass_path on 1.16.5; rooted dirt is not in the game yet, plain dirt stands in.
+    filesMatching('assets/fourwindsroadworks/models/block/road/*.json') {
+        filter { String line -> line.replace('minecraft:block/dirt_path_', 'minecraft:block/grass_path_').replace('minecraft:block/rooted_dirt', 'minecraft:block/dirt') }
     }
-    // Recipes and their unlocking advancements in the 1.20.1-and-older format; TerraFirmaCraft has no 1.16.5 version.
-    from('../../src/mc1.20-minus/resources/data/fourwindsroadworks') {
-        exclude '**/*_tfc.json', 'recipe/roadbed.json'
-        into 'data/fourwindsroadworks'
-        eachFile { it.path = it.path.replace('/recipe/', '/recipes/').replace('/advancement/', '/advancements/') }
+    // The advancement's icon: the path block had another name.
+    filesMatching('data/fourwindsroadworks/advancement*/road/*.json') {
+        filter { String line -> line.replace('minecraft:dirt_path', 'minecraft:grass_path') }
+    }
+    // Fabric's creative tab is named <mod>.<path>: the same name under that key too.
+    filesMatching('assets/fourwindsroadworks/lang/*.json') {
+        filter { String line -> line.contains('"itemGroup.fourwindsroadworks":') ? line + '\n' + line.replace('"itemGroup.fourwindsroadworks":', '"itemGroup.fourwindsroadworks.roadworks":') : line }
     }
     inputs.property('modVersion', project.version)
+    // The rules above are closures of this file: without it Gradle calls the resources up to date after they change.
+    inputs.file(file('../1.16.gradle'))
 }
 
+// Minecraft 1.16.5 runs on Java 8. The code is written for Java 17, as on every later version; JvmDowngrader rewrites
+// the built classes for Java 8 and adds the few library methods Java 8 lacks (ports/java8 holds its licence). The
+// project's own build file applies the plugin; the jar that is released is remapped from the rewritten one.
+jvmdg.downgradeTo = JavaVersion.VERSION_1_8
+jar {
+    from('../java8') { into 'META-INF/licenses' }
+}
+tasks.named('downgradeJar') {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE // gradle/release.gradle adds the licence to every Jar task
+    destinationDirectory = layout.buildDirectory.dir('devlibs') // build/libs holds only the jar that is released
+}
+tasks.named('shadeDowngradedApi') {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+    shadePath = 'dev/fourwinds/roads/java8'
+}
+tasks.named('remapJar') {
+    dependsOn tasks.named('shadeDowngradedApi')
+    inputFile = tasks.named('shadeDowngradedApi').flatMap { it.archiveFile }
+}
+
+sourceSets.test.java.srcDir(new File(commonRoot, 'src/test/java'))
 sourceSets.test.java.srcDir('../legacy-common/src/test/java')
 apply from: '../../gradle/checks.gradle'
+
+// The development server on a real Java 8, with the rewritten classes in place of the compiled ones:
+// ./gradlew -p ports/fabric-1.16.5 runServerJava8
+// Forge 1.16.5 does not start on the Java that builds it, so this is also the way to run its development server.
+def java8Classes = tasks.register('java8Classes', Sync) {
+    from zipTree(tasks.named('shadeDowngradedApi').flatMap { it.archiveFile })
+    into layout.buildDirectory.dir('java8')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+tasks.register('runServerJava8', JavaExec) {
+    def run = tasks.named('runServer').get()
+    dependsOn java8Classes, 'configureLaunch'
+    group = 'loom'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
+    mainClass = run.mainClass
+    workingDir = file('run')
+    args 'nogui'
+    def built = [sourceSets.main.java.destinationDirectory.get().asFile, sourceSets.main.output.resourcesDir]
+    def classes = layout.buildDirectory.dir('java8').get().asFile
+    classpath = files(classes) + run.classpath.filter { !(it in built) }
+    // Java 8 reads neither the @file of arguments Loom writes (it holds only the class path, set above) nor the
+    // module options.
+    jvmArgs = run.jvmArgs.findAll { !it.startsWith('@') && !it.startsWith('--add-') }
+    // Forge finds a development mod by MOD_CLASSES: the folder of its resources, then the folder of its classes.
+    def server = loom.runs.server
+    if (server.hasProperty('environmentVariables')) server.environmentVariables.each { name, value ->
+        environment name, name == 'MOD_CLASSES' ? "main%%${classes}${File.pathSeparator}main%%${classes}" : value
+    }
+}

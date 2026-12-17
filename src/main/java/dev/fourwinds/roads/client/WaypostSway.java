@@ -6,7 +6,7 @@ package dev.fourwinds.roads.client;
  *
  * Lengths are in blocks and time is in seconds. Positions are given in the arm's own frame: x runs along the arm
  * from the corner of the sign block, y up, and z to the right of somebody looking along the arm.
- * The numbers match tools/draw_waypost.py.
+ * The numbers match the Blockbench waypost models.
  */
 public final class WaypostSway {
     /** A head in the arm's frame: the middle of it a tick ago and now, and half its width. */

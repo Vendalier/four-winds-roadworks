@@ -32,7 +32,7 @@ final class BridgeWorks {
             for (int y=span.y()-3;y>=RoadGame.minY(terrain.level);y--) {
                 var pos=new BlockPos(p.x(),y,p.z());
                 var old=terrain.level.getBlockState(pos);
-                if (old.hasBlockEntity() || !(old.isAir() || RoadBlocks.water(old) || RoadBlocks.canClear(old))
+                if (RoadCompat.hasBlockEntity(old) || !(old.isAir() || RoadBlocks.water(old) || RoadBlocks.canClear(old))
                         || terrain.protectedAt(p,y,y,false)) break;
                 var nose=y==span.y()-3?Blocks.STONE_BRICK_STAIRS.defaultBlockState()
                         .setValue(StairBlock.FACING,RoadBlocks.direction(!route.eastWest(),-Integer.signum(offset)))
@@ -40,6 +40,39 @@ final class BridgeWorks {
                 terrain.put(p,y,nose,span.palette());
             }
         }
+    }
+
+    /**
+     * The building guide's refuge (newBuildings): on a main road, over each stone pier, a buttress of stone bricks rises
+     * from the riverbed beside the parapet to the deck, and the parapet steps out over it.
+     */
+    private static void refuge(RoadTerrain terrain,RoadCell c,RoadMaterials palette) {
+        if (!RoadConfig.NEW_BUILDINGS.get() || !RoadConfig.styles() || terrain.character(c.route()).importance()!=RouteImportance.MAIN) return;
+        var survey=terrain.survey(c.route());
+        int t=c.t(),side=survey.deckDepth(t,c.offset()+1)<0?1:-1,out=c.offset()+side;
+        if (survey.deckDepth(t,out)>=0) return;
+        // Where the deck steps sideways the column may be the carriageway of the next row: no refuge there.
+        for (int d=-1;d<=1;d+=2)
+            if (survey.raised(t+d) && survey.deckDepth(t+d,out+survey.center(t)-survey.center(t+d))>=1) return;
+        Point p=survey.point(t,out);
+        if (!terrain.owns(p)) return;
+        // The column must be open from the parapet down to firm ground within the height of the pier.
+        int ground=Integer.MIN_VALUE;
+        for (int y=c.y()+1;y>=c.y()-24;y--) {
+            var old=terrain.level.getBlockState(new BlockPos(p.x(),y,p.z()));
+            boolean open=!RoadCompat.hasBlockEntity(old) && (old.isAir() || RoadBlocks.water(old) || RoadBlocks.canClear(old)) && !terrain.protectedAt(p,y,y,false);
+            if (open) continue;
+            if (y>=c.y()) return;
+            ground=y;
+            break;
+        }
+        if (ground==Integer.MIN_VALUE) return;
+        for (int y=ground+1;y<=c.y();y++) {
+            boolean wet=RoadBlocks.water(terrain.level.getBlockState(new BlockPos(p.x(),y,p.z())));
+            Block course=wet?Blocks.MOSSY_STONE_BRICKS:y==c.y()-1?Blocks.CHISELED_STONE_BRICKS:Blocks.STONE_BRICKS;
+            terrain.put(p,y,course.defaultBlockState(),palette);
+        }
+        terrain.put(p,c.y()+1,Blocks.STONE_BRICK_SLAB.defaultBlockState(),palette);
     }
 
     /** One tile of deck with everything that carries it. */
@@ -66,9 +99,15 @@ final class BridgeWorks {
                     :Blocks.POLISHED_ANDESITE.defaultBlockState();
         }
         terrain.put(c.p(),c.y(),surface,palette);
-        if (c.parapet() && !covered) {
+        if (c.parapet() && (dress==null || !dress.clearApproach(c.t()))) {
             Block cap=timber?Blocks.SPRUCE_SLAB:bearing?Blocks.CHISELED_STONE_BRICKS:Blocks.STONE_BRICK_SLAB;
+            if (RoadConfig.NEW_BUILDINGS.get() && RoadConfig.styles()) {
+                // Pile ends punctuate the timber rail. A lower sill of local stone separates masonry piers.
+                if (timber && bearing) cap=Blocks.STRIPPED_SPRUCE_LOG;
+                else if (!timber && !bearing && c.bridge() && bay.soffit(c.t())==1) cap=Blocks.COBBLESTONE_SLAB;
+            }
             terrain.put(c.p(),c.y()+1,cap.defaultBlockState(),palette);
+            if (!timber && c.bridge() && bay.masonryPier(c.t())) refuge(terrain,c,palette);
         }
         int depth=timber?(bent && c.edgeTile()?c.y()-RoadGame.minY(terrain.level):bent || c.edgeTile()?1:0)
                 :bent?c.y()-RoadGame.minY(terrain.level):bay.soffit(c.t());
@@ -77,7 +116,7 @@ final class BridgeWorks {
             var pos=new BlockPos(c.p().x(),c.y()-d,c.p().z());
             var original=terrain.level.getBlockState(pos);
             boolean wet=RoadBlocks.water(original);
-            if (original.hasBlockEntity() || !(original.isAir() || wet || original.is(RoadBlocks.ICE) || RoadBlocks.canClear(original))
+            if (RoadCompat.hasBlockEntity(original) || !(original.isAir() || wet || original.is(RoadBlocks.ICE) || RoadBlocks.canClear(original))
                     || terrain.protectedAt(c.p(),pos.getY(),pos.getY(),c.route().entersStreet(c.t()),c.streetVerge())) break;
             BlockState state;
             if (timber) {
@@ -94,6 +133,12 @@ final class BridgeWorks {
                 var spring=RoadBlocks.direction(c.route().eastWest(),c.t()-bay.left()<bay.right()-c.t()?-1:1);
                 state=Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.HALF,Half.TOP)
                         .setValue(StairBlock.FACING,spring).setValue(StairBlock.WATERLOGGED,wet);
+            } else if (dressedFace(c,palette) && !bent && d==depth && depth>1) {
+                // The building guide's arch ring: the voussoirs along the face of each arch in a lighter dressed stone.
+                state=Blocks.POLISHED_ANDESITE.defaultBlockState();
+            } else if (dressedFace(c,palette) && d==1 && palette.supports(Blocks.SMOOTH_STONE)) {
+                // And a string course under the parapet the length of the bridge, in smooth stone.
+                state=Blocks.SMOOTH_STONE.defaultBlockState();
             } else {
                 state=ashlar(c,pos,wet).defaultBlockState();
             }
@@ -122,6 +167,11 @@ final class BridgeWorks {
         return bay.soffit(bay.left()+2)>1 || bay.soffit(bay.right()-1)>1?Blocks.STONE_BRICK_SLAB:null;
     }
 
+    // The face of a stone bridge (newBuildings): its outer columns, where the arch ring and string course show.
+    private static boolean dressedFace(RoadCell c,RoadMaterials palette) {
+        return RoadConfig.NEW_BUILDINGS.get() && c.bridge() && c.edgeTile() && palette.supports(Blocks.POLISHED_ANDESITE);
+    }
+
     // With road styles, a timber viaduct over a dry gully on a lesser road is a trestle.
     private static boolean trestleGully(RoadTerrain terrain,Route route) {
         if (!RoadConfig.styles()) return false;
@@ -136,7 +186,7 @@ final class BridgeWorks {
      */
     static boolean fittings(RoadTerrain terrain,List<Route> routes) {
         if (!RoadConfig.styles()) return false;
-        var chunk=terrain.level.getCenter();
+        var chunk=RoadCompat.center(terrain.level);
         var done=new HashSet<BridgeDress>();
         boolean placed=false;
         for (Route route:routes) {

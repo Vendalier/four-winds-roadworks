@@ -10,7 +10,7 @@ displayName="Grodion's Four Winds Roadworks"
 authors="Grodion"
 displayURL="https://github.com/grodionn/four-winds-roadworks"
 logoFile="four-winds.png"
-description='''Four roads through the Overworld, with village turnings, stone bridges and working piers.'''
+description='''Roads link villages, crossroads and landmarks across the Overworld, with signposts, stone bridges and working piers.'''
 
 [[dependencies.fourwindsroadworks]]
 modId="forge"

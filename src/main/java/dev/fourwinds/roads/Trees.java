@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import static dev.fourwinds.roads.RoadLayout.*;
@@ -14,6 +15,14 @@ final class Trees {
     private static final int MAX_TREE=200, CROWN=4;
 
     private Trees() {}
+
+    // Stripped logs grow on no tree: they are someone's building (the framed covered bridge's timber, a village's, a
+    // mod's). Felling stops at them.
+    private static final java.util.Set<Block> DRESSED=java.util.Set.of(Blocks.STRIPPED_OAK_LOG,Blocks.STRIPPED_SPRUCE_LOG,
+            Blocks.STRIPPED_BIRCH_LOG,Blocks.STRIPPED_DARK_OAK_LOG,Blocks.STRIPPED_JUNGLE_LOG,Blocks.STRIPPED_ACACIA_LOG);
+    static boolean dressed(net.minecraft.world.level.block.state.BlockState state) {
+        return DRESSED.contains(state.getBlock());
+    }
 
     /**
      * A tree standing in the way of the road is felled whole, trunk and crown, rather than lopped where the road
@@ -29,9 +38,11 @@ final class Trees {
         seen.add(start.asLong());
         while (!queue.isEmpty()) {
             var at=queue.poll();
+            // At the edge of the decoration region a neighbour must not even be read.
+            if (!terrain.reachable(at)) return;
             var state=level.getBlockState(at);
-            if (!state.is(BlockTags.LOGS) || state.hasBlockEntity()) continue;
-            if (!terrain.reachable(at) || logs.size()>=MAX_TREE) return;
+            if (!state.is(BlockTags.LOGS) || RoadCompat.hasBlockEntity(state) || dressed(state)) continue;
+            if (logs.size()>=MAX_TREE || terrain.protectedAt(new Point(at.getX(),at.getZ()),at.getY(),at.getY(),false)) return;
             logs.add(at);
             for (int dx=-1;dx<=1;dx++) for (int dy=-1;dy<=1;dy++) for (int dz=-1;dz<=1;dz++) {
                 var next=at.offset(dx,dy,dz);
@@ -45,7 +56,8 @@ final class Trees {
         for (var log:logs) for (var near:BlockPos.betweenClosed(log.offset(-CROWN,-1,-CROWN),log.offset(CROWN,CROWN,CROWN))) {
             if (!leafSeen.add(near.asLong()) || !terrain.reachable(near)) continue;
             var state=level.getBlockState(near);
-            if (!state.is(BlockTags.LEAVES) || state.hasProperty(LeavesBlock.PERSISTENT)
+            if (!state.is(BlockTags.LEAVES) || RoadCompat.hasBlockEntity(state) || !state.getFluidState().isEmpty()
+                    || state.hasProperty(LeavesBlock.PERSISTENT)
                     && state.getValue(LeavesBlock.PERSISTENT)) continue;
             crown.add(near.immutable());
         }

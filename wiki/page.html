@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ title }}</title>
+<meta name="description" content="{{ desc }}">
+<meta name="theme-color" content="#301a18">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="{{ canonical }}">
+{% for code,url in languages.items() %}<link rel="alternate" hreflang="{{ code }}" href="{{ url }}">
+{% endfor %}<link rel="alternate" hreflang="x-default" href="{{ languages.en }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Four Winds Roadworks">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ desc }}">
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:image" content="{{ a }}{{ hero }}">
+<meta property="og:locale" content="{{ gameid.split('_')[0] }}_{{ gameid.split('_')[1].upper() }}" >
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{{ a }}logo.png">
+<link rel="preload" as="image" href="{{ a }}{{ hero }}">
+<link rel="stylesheet" href="{{ a }}fonts.css">
+<link rel="stylesheet" href="{{ a }}site.css">
+<script type="application/ld+json">{{ graph|tojson }}</script>
+<script src="{{ a }}search-{{ lang }}.js" defer></script>
+<script src="{{ a }}site.js" defer></script>
+</head>
+{% macro glyph(name) -%}
+<svg width="22" height="22" aria-hidden="true"><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
+{% macro photo(file,text) %}
+<a class="photo" href="{{ a }}{{ file }}" data-photo><img loading="lazy" src="{{ a }}{{ file }}" alt="{{ text }}"><span>{{ glyph('zoom') }}</span></a>
+{% endmacro %}
+{% macro video() %}
+<video controls muted playsinline loop preload="none" poster="{{ a }}cobbles.jpg" src="{{ a }}walk.mp4" aria-label="{{ t.shot.walk }}"></video>
+{% endmacro %}
+{% macro footage(file,still,alt) %}
+<video controls muted playsinline loop preload="none" width="1280" height="720" poster="{{ a }}{{ still }}.jpg" src="{{ a }}{{ file }}-web.mp4" aria-label="{{ alt }}"></video>
+{% endmacro %}
+{% macro calculator() %}
+<div class="bench" data-bench='{{ tools|tojson }}'>
+<div class="rack" role="group" aria-label="{{ t.field.tool }}">
+{% for tool in tools %}
+<button class="tile" aria-pressed="{{ 'true' if loop.index==3 else 'false' }}" title="{{ tool.name }}" aria-label="{{ tool.name }}"><img width="50" height="50" src="{{ a }}{{ tool.id }}.png" alt=""></button>
+{% endfor %}
+</div>
+<div class="readout" aria-live="polite"><strong>{{ tools[2].name }}</strong> <span>{{ tools[2].surface }}</span></div>
+<div class="count">
+<label>{{ t.field.length }} ({{ t.field.blocks }})<input id="length" min="1" max="100000" type="number" inputmode="numeric" value="100"></label>
+<div>{{ t.field.estimate }}<output for="length"><img width="30" height="30" alt="" src="{{ a }}setts.png"><b>500</b> <span>{{ tools[2].supply }}</span></output></div>
+</div></div>
+{% endmacro %}
+{% macro questions() %}
+<dl class="qa">
+{% for q,ans in [(t.misc.oldfaq,t.setup.save),(t.misc.toolsfaq,t.trip.config),(t.misc.newfaq,t.setup.server)] %}
+<dt>{{ q }}</dt><dd>{{ ans }}</dd>
+{% endfor %}</dl>
+{% endmacro %}
+{% macro localeList() %}
+<div class="languages">{% for code,locale in locales.items() %}<a href="{{ languages[code] }}" hreflang="{{ code }}" lang="{{ code }}" {% if lang==code %}aria-current="page"{% endif %}>{{ locale[0] }}</a>{% endfor %}</div>
+{% endmacro %}
+{% macro nav() %}
+{% for k in ('tools','roads','editor','mods','install') %}<a href="{{ links[k] }}" {% if k==p %}aria-current="page"{% endif %}>{{ t.nav[k] }}</a>{% endfor %}
+{% endmacro %}
+{% macro seed() %}
+<p class="seed">{{ t.misc.seed }} <code>-8631096647508339464</code> <button data-copy="-8631096647508339464" aria-label="{{ t.misc.seed }}">{{ glyph('copy') }}</button></p>
+{% endmacro %}
+{% macro maps() %}{{ photo('editor-' ~ lang|lower ~ '.png',t.shot.plan) }}{% endmacro %}
+<body data-base="{{ a }}">
+{% include 'icons.html' %}
+<a href="#main" class="skip">{{ t.ui.guide }}</a>
+<header>
+<div class="mast">
+<a href="{{ links.home }}" class="home"><img width="44" height="44" alt="" src="{{ a }}logo.png">Four Winds</a>
+<nav aria-label="{{ t.ui.guide }}">{{ nav() }}</nav>
+<div class="tools">
+<button data-dialog="search" aria-label="{{ t.ui.search }}" title="{{ t.ui.search }}">{{ glyph('search') }}</button>
+<button data-dialog="locale" aria-label="{{ t.ui.language }} — {{ native }}">{{ glyph('world') }} {{ lang.split('-')[0].upper() if not lang.startswith('zh') else ('简' if lang=='zh-Hans' else '繁') }}</button>
+<button class="hamburger" data-dialog="menu" aria-label="{{ t.ui.menu }}">{{ glyph('menu') }}</button>
+</div>
+</div>
+</header>
+<main id="main">
+{% if p=='home' %}
+<section class="sky">
+<div class="pan"><img class="terrain" fetchpriority="high" src="{{ a }}{{ hero }}" alt="{{ t.shot.bridge }}"></div>
+<div class="haze"></div>
+<h1 lang="en"><span>Four Winds</span> <span>Roadworks</span></h1>
+<div class="landing">
+<div class="overview"><p>{{ t.lead.home }}</p></div>
+<div class="keys">
+<a class="stone" href="{{ links.install }}#download">{{ glyph('download') }}{{ t.ui['get'] }} {{ v }}</a>
+<a class="film" href="{{ a }}walk.mp4" data-dialog="movie">{{ glyph('play') }}{{ t.ui.watch }}</a>
+</div></div>
+<div class="pavement"></div>
+</section>
+<section id="tools" class="workshop">
+<div class="shell work">
+<div class="benchText">
+<h2>{{ t.story.heading }}</h2><p>{{ t.story.tools }}</p>
+<a class="more" href="{{ links.tools }}">{{ t.story.toolsMore }}</a>
+</div>
+<figure class="clip">{{ video() }}</figure>
+<div class="tool-links">
+<a class="calc-link" href="{{ links.tools }}#materials" data-dialog="supplies">
+<span>{% for tool in tools %}<img width="48" height="48" src="{{ a }}{{ tool.id }}.png" alt="">{% endfor %}</span>
+{{ t.story.calculator }}
+</a>
+<dialog id="supplies" aria-label="{{ t.story.calculator }}">
+<div class="pane"><button class="close" aria-label="{{ t.ui.close }}">{{ glyph('close') }}</button>
+<h2>{{ t.story.calculator }}</h2>{{ calculator() }}
+<p>{{ t.build.cost }}</p>
+<a class="more" href="{{ links.tools }}#recipes">{{ t.field.recipe }}</a>
+</div></dialog>
+</div>
+</div></section>
+<section class="crossing">
+<div class="shell spread"><div><h2>{{ t.story.roadsTitle }}</h2><p>{{ t.story.roads }}</p><a class="more" href="{{ links.roads }}">{{ t.story.roadsMore }}</a></div>
+<figure class="junction">{{ footage('Road-generation','arch',t.story.roadsTitle) }}</figure></div>
+</section>
+<section class="planning">
+<div class="shell spread"><div><h2>{{ t.story.editorTitle }}</h2><p>{{ t.story.editor }}</p><a class="more" href="{{ links.editor }}">{{ t.story.editorMore }}</a></div>
+<figure>{{ footage('Road-editor-RU' if lang=='ru' else 'Road-editor-EN','fork',t.nav.editor) }}</figure></div></section>
+<section class="quarry" id="gallery">
+<div class="shell"><div class="caption"><h2>{{ t.ui.gallery }}</h2><a class="more" href="{{ repo }}/blob/main/docs/gallery/README{{ ".ru" if lang=="ru" else "" }}.md">{{ t.ui.gallery }} · {{ v }}</a></div>
+<div class="album">{% for label,src in shots.items() %}<figure>{{ photo(src,t.shot[label]) }}<figcaption>{{ t.shot[label] }}</figcaption></figure>{% endfor %}</div>
+</div></section>
+<section class="faq shell">
+<h2>{{ t.nav.install }}</h2><div>{{ questions() }}<a class="more" href="{{ links.install }}">{{ t.ui['get'] }} {{ v }}</a></div>
+</section>
+{% else %}
+<div class="cover"><img src="{{ a }}{{ hero }}" alt=""><div class="shell">
+<a href="{{ links.home }}">{{ t.nav.home }}</a>
+
+<h1>{{ t.title[p] }}</h1></div></div>
+<div class="shell guide">
+<article>
+{% if p=='editor' %}<p class="advice">{{ v }} · {{ t.preview.status }}</p>{% endif %}
+<p class="lead">{{ t.lead[p] }}</p>
+{% include 'guide.html' %}
+</article>
+<aside><h2>{{ t.ui.guide }}</h2><nav>{{ nav() }}<a href="{{ links.home }}#gallery">{{ t.ui.gallery }}</a></nav>
+{% if p!='install' %}<a class="stone" href="{{ links.install }}#download">{{ glyph('download') }}{{ t.ui['get'] }} {{ v }}</a>{% endif %}</aside>
+</div>
+{% endif %}
+</main>
+<footer><div class="shell">
+<div class="contacts"><b>© Grodion</b><a href="{{ cf }}">CurseForge</a><a href="{{ repo }}">GitHub</a><a href="https://discord.gg/5bNDnt4768">Discord</a><a href="{{ repo }}/issues/new/choose">{{ t.ui.issue }}</a></div>
+{{ localeList() }}
+<small>{{ t.misc.disclosure }} <a href="{{ a }}LICENSE.txt">MIT</a> <a href="{{ a }}ruda-OFL.txt">Ruda OFL</a></small>
+</div></footer>
+{% for k,label in [('locale',t.ui.language),('search',t.ui.search),('menu',t.ui.menu),('view',t.ui.gallery),('movie',t.ui.watch)] %}
+<dialog id="{{ k }}" aria-label="{{ label }}">
+<div class="pane"><button class="close" aria-label="{{ t.ui.close }}">{{ glyph('close') }}</button>
+{% if k=='locale' %}<h2>{{ label }}</h2>{{ localeList() }}
+{% elif k=='search' %}<h2>{{ label }}</h2><input type="search" id="query" autocomplete="off" aria-label="{{ label }}" placeholder="{{ label }}"><div class="matches" aria-live="polite" data-empty="{{ t.ui.empty }}"></div>
+{% elif k=='menu' %}<h2>{{ label }}</h2><nav>{{ nav() }}<a href="{{ links.home }}#gallery">{{ t.ui.gallery }}</a></nav>
+{% elif k=='movie' %}{{ video() }}
+{% else %}<figure><img alt=""><figcaption></figcaption></figure>
+{% endif %}</div>
+</dialog>
+{% endfor %}
+<div role="status" class="toast" hidden>{{ t.misc.copied }}</div>
+</body></html>

@@ -1,0 +1,144 @@
+{
+  "nav": {
+    "home": "Home",
+    "tools": "Rammers",
+    "roads": "Roads",
+    "mods": "Compatibility",
+    "editor": "Road editor",
+    "install": "Installation"
+  },
+  "ui": {
+    "get": "Download",
+    "watch": "See a rammer in action",
+    "language": "Language",
+    "search": "Search the guide",
+    "empty": "No results. Try a shorter search.",
+    "close": "Close",
+    "gallery": "Gallery",
+    "menu": "Menu",
+    "guide": "Player guide",
+    "issue": "Report a bug"
+  },
+  "field": {
+    "tool": "Tool",
+    "surface": "Surface",
+    "length": "Length",
+    "width": "Width",
+    "material": "Material",
+    "blocks": "blocks",
+    "recipe": "Recipes",
+    "version": "Game version",
+    "loader": "Loader",
+    "estimate": "Paving needed"
+  },
+  "title": {
+    "home": "Minecraft mod for building roads and connecting villages",
+    "tools": "Rammers and paving materials",
+    "roads": "Roads between villages in Minecraft",
+    "mods": "Modpacks and compatibility",
+    "editor": "Road editor",
+    "install": "Download and install Four Winds Roadworks"
+  },
+  "lead": {
+    "home": "Pave a street as you walk. Follow roads between Minecraft villages or plan your own routes on the map.",
+    "tools": "A rammer lays the full width of a road as you walk. The tool you pick determines the surface, from packed dirt to stone bricks.",
+    "roads": "You can often tell where a road leads by its width. Five-block highways run between crossroads and distant villages. Four-block lanes link nearby villages to each other or to a highway. The narrowest tracks are three blocks wide and lead to places like outposts, temples and witch huts.",
+    "mods": "Four Winds can connect settlements and landmarks added by other mods if they generate close enough to a road.",
+    "editor": "With world previews enabled, you can change the road network and move world spawn on the map before creating a world.",
+    "install": "Choose your Minecraft Java Edition version and loader. Each link downloads the matching JAR from the official GitHub release."
+  },
+  "shot": {
+    "cairn": "A stone cairn on a savanna road",
+    "bridge": "Stone bridge over a river",
+    "gate": "The lane at a village gate",
+    "inn": "An inn at dusk",
+    "walk": "A dirt track becomes a cobbled road in two passes.",
+    "surfaces": "Stone brick, cobbles, gravel and dirt from left to right",
+    "map": "Roads around spawn, drawn from a saved world",
+    "plan": "The road editor before world creation"
+  },
+  "build": {
+    "use": "Craft a wooden rammer and keep some Roadbed in your inventory. Right-click with the rammer, walk the route you want your path to follow, then right-click again to stop.",
+    "upgrade": "A higher-tier rammer can replace a road you’ve already laid. Try a stone rammer on a dirt track. It uses the same Roadbed as the wooden one and gives you a gravel lane one block wider.",
+    "terrain": "By default the tool follows the ground. It leaves farmland, village paths and generated roads alone. Iron and diamond also work on natural rock.",
+    "repair": "Repair the tool on an anvil with its crafting material. It accepts Unbreaking and Mending.",
+    "cost": "In Survival, one piece of paving covers one block by default. The estimate assumes a straight road. Bends and hills can change the total.",
+    "pack": "The Paving Pack holds nine stacks. The tool uses loose material first and then draws from the pack."
+  },
+  "craft": {
+    "tool": "Place a stick in the centre and one below it. Fill the three slots above and beside the centre with logs, cobblestone, iron ingots or diamonds.",
+    "roadbed": "Combine dirt, sand and gravel.",
+    "setts": "Place two cobblestone above two pieces of Roadbed.",
+    "bricks": "Place two stone bricks above two Setts.",
+    "pack": "Put string in both top corners and leather in the other six outer slots. Leave the centre empty."
+  },
+  "trip": {
+    "signs": "Signposts show the destination and distance in blocks. On Minecraft 1.16.5 and later, the hanging board swings if you bump it with your head.",
+    "style": "Roads skirt lakes and climb steep hills in hairpin bends. Look for logs laid across wetlands, sandstone ruts in deserts and marker poles in snow.",
+    "stops": "A long journey can take you past an inn with a stable, or a caravan camp in the desert. Wooden bridges cross narrow streams and stone arches span wider rivers.",
+    "speed": "Walking and riding on generated roads are 15% faster by default. Village streets, roads laid with rammers and routes built before 0.4.0 give no bonus.",
+    "legacy": "New worlds on 1.16.5 and later use the full road network. Existing 1.16.5 worlds keep their original layout.",
+    "config": "Yes. Set roads=false in config/fourwindsroadworks.properties before you create the world. You can still use rammers."
+  },
+  "setup": {
+    "choose": "Match both the game version and the loader. Back up an existing world before updating.",
+    "install": "Put the downloaded JAR in your profile’s mods folder and remove older copies of Four Winds. Launch the matching game profile.",
+    "fabric": "Fabric on Minecraft 1.16.5 and up also requires Fabric API. The Legacy Fabric build for 1.12.2 has no rammers.",
+    "save": "You can build by hand straight away. Automatic roads only appear in newly generated Overworld chunks. Explore beyond the area already visited.",
+    "server": "Install the same build of Four Winds on the server and on every player’s client.",
+    "help": "If the game fails to start, check the dependencies. Include the game version, loader and startup log in a bug report."
+  },
+  "compat": {
+    "places": "For instance, a lane can lead to a Towns and Towers village, while a smaller track might end at a Dungeons and Taverns inn.",
+    "biomes": "With Terralith and Biomes O’ Plenty, the road surface reflects the biome. Roads follow the terrain in Tectonic.",
+    "tfc": "TerraFirmaCraft has no vanilla villages. Look for roads between crossroads and structures added by other mods.",
+    "via": "Via Romana can use rammer roads for fast travel. Its older Forge 1.19.2 build mainly recognises paved main roads.",
+    "packs": "Modpacks are welcome. Add settlements, landmarks and ruins using the structure tags below on versions that support them.",
+    "server": "Rammers respect build permissions. Operators can pause all of them with /fourwinds rammers off. The log records who laid each stretch."
+  },
+  "preview": {
+    "status": "The Road Editor is available from Minecraft 1.16.5 onwards. Both 1.12.2 builds use the earlier road system.",
+    "route": "Press R, then 1, 2 or 3 for a track, lane or trunk road. Pick two points on land, villages or roads, 24 to 3,200 blocks apart. To move a bend, press V, select the road and drag a control point.",
+    "remove": "Press X and select a road to remove it. Ctrl+Z undoes an edit and Ctrl+Y restores it.",
+    "spawn": "Press P and click on land to move world spawn. Home centres the map there.",
+    "export": "Press Ctrl+S to save a .roadplan file. Copy it to the server’s plans folder and set level-seed in server.properties to the seed from the plan. Start a new world with the same preset, mods and loader versions.",
+    "maps": "A wandering trader or a cartographer at apprentice level or above can sell you a map of nearby roads, including unexplored areas.",
+    "signs": "Craft a signpost from a sign over a stick. Name it on an anvil, sneak and use it on a block at home. Place it at the crossroads to point back home."
+  },
+  "misc": {
+    "see": "Learn more",
+    "seed": "World seed",
+    "disclosure": "Developed with AI assistance. Screenshots and video captured in Minecraft.",
+    "dev": "In development",
+    "copied": "Copied",
+    "newfaq": "Do I need the mod on the server?",
+    "oldfaq": "Will it work in an existing world?",
+    "toolsfaq": "Can I turn off automatic roads?",
+    "release": "Current release"
+  },
+  "story": {
+    "heading": "Rammers",
+    "tools": "A wooden rammer lays a dirt track 3 blocks wide. Walk the same stretch with an iron rammer and some Setts to widen it from three blocks to five. The tool leaves village paths, farmland, cobblestone and generated roads alone.",
+    "toolsMore": "Rammers, paving and recipes",
+    "roadsTitle": "Follow the signs",
+    "roads": "Signposts show the direction and distance in blocks. Tracks 3 blocks wide lead to outposts, temples and witch huts. On the way you can find an inn with a stable or a caravan camp in the desert.",
+    "signpost": "A cartographer and a horse by a wooden signpost at a crossroads",
+    "roadsMore": "Where the roads lead",
+    "editorTitle": "Plan roads on the map",
+    "editor": "The map opens before world creation. Pick a village or a road, then mark where you want the new road to end, up to 3,200 blocks away. Want to start there? Press P and click on land.",
+    "editorMore": "Using the road editor",
+    "calculator": "Paving calculator",
+    "how": "Your first dirt track",
+    "upgrade": "Widening an existing track",
+    "care": "Repairs and enchantments",
+    "bridge": "Bridges and roadside buildings",
+    "bonus": "Travel speed",
+    "addRoad": "Adding a road",
+    "server": "Moving a plan to a server",
+    "dirt": "Packed dirt",
+    "gravel": "Gravel",
+    "stone": "Cobbles",
+    "bricks": "Stone bricks",
+    "swing": "The hanging sign swings when you bump it with your head."
+  }
+}

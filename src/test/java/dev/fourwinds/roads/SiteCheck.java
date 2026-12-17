@@ -3,6 +3,8 @@ package dev.fourwinds.roads;
 import dev.fourwinds.roads.SiteDrawing.Facing;
 import dev.fourwinds.roads.SiteDrawing.Part;
 import dev.fourwinds.roads.SiteDrawing.Piece;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
@@ -18,20 +20,82 @@ final class SiteCheck {
     private SiteCheck() {}
 
     static void check() {
+        for (boolean roof:new boolean[]{true,false}) {
+            int count=(2*WaysidePlan.half(roof)+1)*(WaysidePlan.back(roof)+1);
+            assert !WaysidePlan.lift(roof,count/2,false);
+            assert WaysidePlan.lift(roof,count/2+1,false);
+            assert WaysidePlan.lift(roof,1,true);
+            for (int u=-1;u<=1;u++) assert WaysidePlan.framedFloor(roof,u,roof?1:0);
+            assert !WaysidePlan.floor(roof,1,roof?1:0):"changed old approach";
+        }
         for (int a=SiteDrawing.INN_MIN_SETBACK;a<=SiteDrawing.INN_MAX_SETBACK;a++) {
             var inn=SiteDrawing.inn(a);
             common("inn "+a,inn);
             closedRoom(inn,a);
+            Set<Set<Long>> roofs=new HashSet<>();
+            for (int shape=0;shape<4;shape++) {
+                var framed=SiteDrawing.innFramed(a,shape);
+                common("framed inn "+a+"/"+shape,framed);
+                closedRoom(framed,a);
+                guide("framed inn "+a+"/"+shape,framed);
+                Set<Long> roof=new HashSet<>();
+                for (Part p:framed) if (p.h()>=3 && (p.piece()==Piece.ROOF || p.piece()==Piece.ROOF_SLAB))
+                    roof.add(SiteDrawing.key(p.u(),p.v(),p.h()));
+                assert roofs.add(roof):"repeated inn roof "+a+"/"+shape;
+                var plan=SiteDrawing.byPosition(framed);
+                int entrance=(shape&1)==0?a:a+2;
+                for (int h=1;h<=2;h++) for (int u=-5;u<=-4;u++)
+                    assert at(plan,u,entrance,h)==null:"obstructed stable "+a+"/"+shape;
+                for (int u=-1;u<=1;u++) assert at(plan,u,a-2,0).piece()==Piece.DOORSTEP:"narrow porch "+a;
+                assert at(plan,0,a-1,3).piece()==Piece.ROOF_UNDER:"missing lintel";
+                assert at(plan,1,a+3,8).piece()==Piece.CAMPFIRE:"missing chimney smoke";
+                for (var d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}})
+                    assert at(plan,1+d[0],a+3+d[1],8).piece()==Piece.DRESSED_STAIRS:"exposed flue";
+                assert at(plan,-6,entrance,1).piece()==Piece.POST:"stable post missing its foot";
+            }
         }
         for (int v=0;v<4;v++) common("well "+v,SiteDrawing.well((v&1)!=0,(v&2)!=0));
         for (int v=0;v<4;v++) common("shrine "+v,SiteDrawing.shrine((v&1)!=0,(v&2)!=0));
         common("cairn",SiteDrawing.cairn());
         common("camp",SiteDrawing.camp());
         common("board",SiteDrawing.board());
+        for (int v=0;v<4;v++) {
+            var basin=SiteDrawing.wellFramed((v&1)!=0,(v&2)!=0);
+            common("framed well "+v,basin);
+            var well=SiteDrawing.byPosition(basin);
+            assert at(well,1,1,1).piece()==Piece.WATER && at(well,1,1,2)==null:"blocked well "+v;
+            assert at(well,1,1,0).piece()==Piece.STONE:"no basin floor "+v;
+            common("framed shrine "+v,SiteDrawing.shrineFramed((v&1)!=0,(v&2)!=0));
+            common("framed well "+v+" (TFC)",tfc(SiteDrawing.wellFramed((v&1)!=0,(v&2)!=0)));
+            var shrine=SiteDrawing.shrineFramed((v&1)!=0,(v&2)!=0).stream()
+                    .map(p->p.piece()==Piece.CANDLE?new Part(p.u(),p.v(),p.h(),Piece.DRESSED_SLAB,p.facing()):p).toList();
+            common("framed shrine "+v+" (TFC)",tfc(shrine));
+            assert at(SiteDrawing.byPosition(shrine),0,0,0).piece()==Piece.DRESSED:"dip in shrine entrance";
+            common("well "+v+" (TFC)",tfc(SiteDrawing.well((v&1)!=0,(v&2)!=0)));
+            common("shrine "+v+" (TFC)",tfc(SiteDrawing.shrine((v&1)!=0,(v&2)!=0)));
+        }
+        for (int shape=0;shape<16;shape++) {
+            common("framed cairn "+shape,SiteDrawing.cairnFramed(shape));
+            common("framed cairn "+shape+" (TFC)",tfc(SiteDrawing.cairnFramed(shape)));
+        }
+        common("framed camp",SiteDrawing.campFramed());
+        common("framed board",SiteDrawing.boardFramed());
+        int[] framedCamp=SiteDrawing.bounds(SiteDrawing.campFramed());
+        assert framedCamp[0]>=-WaysidePlan.half(true) && framedCamp[1]<=WaysidePlan.half(true) && framedCamp[2]>=0 && framedCamp[3]<=WaysidePlan.back(true);
         int[] camp=SiteDrawing.bounds(SiteDrawing.camp());
         // The camp takes the place of a shelter, so it keeps to the shelter's footprint.
         assert camp[0]>=-WaysidePlan.half(true) && camp[1]<=WaysidePlan.half(true) && camp[2]>=0 && camp[3]<=WaysidePlan.back(true);
         checkPasses();
+    }
+
+    // The pieces a TerraFirmaCraft world has no block for, which the builder leaves out there (see RoadSites.state).
+    private static final Set<Piece> TFC_MISSING=EnumSet.of(Piece.DOOR_LOW,Piece.DOOR_HIGH,Piece.WINDOW,Piece.SHUTTER,Piece.CHAIN,
+            Piece.POT,Piece.SIGN,Piece.BED_FOOT,Piece.BED_HEAD,Piece.TABLE,Piece.BARREL,Piece.LANTERN,Piece.HANGING_LANTERN,
+            Piece.CANDLE,Piece.CLOTH,Piece.CLOTH_STRIPE,Piece.HAY);
+
+    /** The drawing as a TerraFirmaCraft world builds it: what is left must still stand. */
+    private static List<Part> tfc(List<Part> parts) {
+        return parts.stream().filter(p->!TFC_MISSING.contains(p.piece())).toList();
     }
 
     private static int[] step(Facing f) {
@@ -45,6 +109,34 @@ final class SiteCheck {
     }
 
     private static Part at(Map<Long,Part> map,int u,int v,int h) { return map.get(SiteDrawing.key(u,v,h)); }
+
+    // The details of the building guide sit on what carries them: a shutter and a sill against the wall behind them,
+    // a pot on a sill; and the roof reaches a block past the walls on every side.
+    private static void guide(String name,List<Part> parts) {
+        var map=SiteDrawing.byPosition(parts);
+        for (var p:parts) {
+            int[] s=step(p.facing());
+            switch (p.piece()) {
+                case SHUTTER -> {
+                    var wall=at(map,p.u()-s[0],p.v()-s[1],p.h());
+                    assert wall!=null && (SiteDrawing.full(wall.piece()) || wall.piece()==Piece.WINDOW):name+": shutter on nothing";
+                }
+                case SILL -> {
+                    var wall=at(map,p.u()+s[0],p.v()+s[1],p.h());
+                    assert wall!=null && (SiteDrawing.full(wall.piece()) || wall.piece()==Piece.DRESSED):name+": sill against nothing";
+                }
+                case POT -> {
+                    var sill=at(map,p.u(),p.v(),p.h()-1);
+                    assert sill!=null && (sill.piece()==Piece.SILL || SiteDrawing.full(sill.piece())):name+": pot on nothing";
+                }
+                default -> {}
+            }
+        }
+        // Every wall top has roof above it and a block of roof beyond it.
+        int[] walls=SiteDrawing.bounds(parts.stream().filter(p->p.piece()==Piece.PLANKS && p.h()>=2 && p.h()<=3).toList());
+        int[] roof=SiteDrawing.bounds(parts.stream().filter(p->p.piece()==Piece.ROOF || p.piece()==Piece.ROOF_SLAB).toList());
+        assert roof[0]<=walls[0]-1 && roof[1]>=walls[1]+1 && roof[2]<=walls[2]-1 && roof[3]>=walls[3]+1:name+": the roof does not overhang";
+    }
 
     private static void common(String name,List<Part> parts) {
         var map=SiteDrawing.byPosition(parts);
@@ -86,7 +178,14 @@ final class SiteCheck {
                 }
                 case HANGING_LANTERN -> {
                     var above=at(map,p.u(),p.v(),p.h()+1);
-                    assert above!=null && (above.piece()==Piece.ROOF || SiteDrawing.full(above.piece())):name+": lantern hanging from nothing";
+                    assert above!=null && (above.piece()==Piece.ROOF || above.piece()==Piece.CHAIN || SiteDrawing.full(above.piece()))
+                            :name+": lantern hanging from nothing";
+                }
+                case CHAIN -> {
+                    var above=at(map,p.u(),p.v(),p.h()+1);
+                    assert above!=null:name+": chain hanging from nothing";
+                    var below=at(map,p.u(),p.v(),p.h()-1);
+                    assert below!=null && (below.piece()==Piece.CHAIN || below.piece()==Piece.HANGING_LANTERN):name+": chain with no lantern";
                 }
                 case SIGN -> {
                     int[] s=step(p.facing());

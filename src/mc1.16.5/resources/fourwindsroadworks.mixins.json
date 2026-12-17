@@ -4,19 +4,30 @@
   "package": "dev.fourwinds.roads.mixin",
   "compatibilityLevel": "JAVA_8",
   "refmap": "fourwindsroadworks.refmap.json",
-  "mixins": [
+  "mixins": ["WorldSettingsMixin", "PreviewPauseMixin", "PreviewConsoleMixin",
+    "BaseHeightMemoMixin",
+    "ChunkNbtMixin",
     "ClassicFeatureSurveyMixin",
     "ClassicLightingMixin",
-    "ClassicSurveyStorageMixin",
     "ClassicSurveyNbtMixin",
-    "RoadChunkMixin",
-    "RoadProtoChunkMixin",
-    "RoadChunkNbtMixin",
+    "ClassicSurveyStorageMixin",
+    "LakeFeatureMixin",
+    "LevelChunkStorageMixin",
     "PackClickMixin",
-    "PackEntityMixin"
+    "PackEntityMixin",
+    "ProtoChunkStorageMixin",
+    "RoadMapCartographerMixin",
+    "SignTurnMixin",
+    "SignpostDropMixin",
+    "RoadMapTraderMixin",
+    "RoadPaceMixin",
+    "ServerLevelOpenMixin",
+    "ServerResourcesAccess",
+    "StructurePaletteMixin", "StreetTemplateAccess"
   ],
-  "client": [
+  "client": ["client.CreateWorldButtonMixin", "client.PreviewWaitMixin",
     "client.SignRendererMixin",
+    "client.RoadPaceFovMixin",
     "client.PackBarMixin"
   ],
   "injectors": {

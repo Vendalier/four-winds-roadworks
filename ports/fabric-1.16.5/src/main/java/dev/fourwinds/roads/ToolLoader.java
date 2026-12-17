@@ -3,7 +3,6 @@ package dev.fourwinds.roads;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Predicate;
-import net.fabricmc.fabric.api.client.itemgroup.FabricItemGroupBuilder;
 import net.fabricmc.fabric.api.command.v1.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -12,16 +11,16 @@ import net.fabricmc.fabric.api.gamerule.v1.GameRuleFactory;
 import net.fabricmc.fabric.api.gamerule.v1.GameRuleRegistry;
 import net.fabricmc.fabric.api.object.builder.v1.block.FabricBlockSettings;
 import net.fabricmc.fabric.api.tool.attribute.v1.FabricToolTags;
+import net.fabricmc.fabric.impl.item.group.ItemGroupExtensions;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.Registry;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
-import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,56 +32,49 @@ import net.minecraft.world.level.material.MaterialColor;
  *
  * <p>Fabric has no event for a block a player places, so every block a rammer changes, the ground it turns into road
  * as well as the blocks it digs out, is first asked as a break by the player ({@code PlayerBlockBreakEvents.BEFORE}),
- * the event claim mods on Fabric refuse a break with, as on the newer versions. Spawn protection and the world border
- * are asked by {@link RoadLaying} itself on every loader.
+ * the event claim mods on Fabric refuse a break with. Spawn protection and the world border are asked by
+ * {@link RoadLaying} itself on every loader.
  */
 final class ToolLoader {
+    /** What {@link #place} did. */
+    static final int PLACED = 0, NOT_SET = 1, REFUSED = 2;
     private static final Map<String,GameRules.Key<GameRules.BooleanValue>> RULES = new HashMap<>();
     private static volatile Runnable placed = () -> {};
-    /** The creative tab, "Four Winds Roadworks": the rammers, the pack and the paving, in that order. */
-    private static CreativeModeTab tab;
 
     private ToolLoader() {}
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
     static void register() {
         RoadTools.init();
-        tab = FabricItemGroupBuilder.create(FourWinds.id("roadworks"))
-                .icon(() -> new ItemStack(RoadTools.rammer(RoadGrade.ROAD)))
-                .appendItems(stacks -> { for (Item item : RoadTools.tabItems()) stacks.add(new ItemStack(item)); })
-                .build();
-        RoadTools.registerBlocks((name, block) -> Registry.register(Registry.BLOCK, FourWinds.id(name), block));
-        RoadTools.registerItems((name, item) -> Registry.register(Registry.ITEM, FourWinds.id(name), item));
+        // The tab is made as Fabric API's own builder makes one, under the name "itemGroup.fourwindsroadworks" that
+        // every other version uses (the builder would add a path to it).
+        ((ItemGroupExtensions)CreativeModeTab.TAB_BUILDING_BLOCKS).fabric_expandArray();
+        ToolApi.tab = new CreativeModeTab(CreativeModeTab.TABS.length - 1, FourWinds.ID) {
+            @Override public ItemStack makeIcon() { return new ItemStack(RoadTools.rammer(RoadGrade.ROAD)); }
+            @Override public void fillItemList(NonNullList<ItemStack> items) { ToolApi.fillTab(items); }
+        };
+        RoadTools.register(RoadApi.BLOCK, (name, value) -> Registry.register((Registry)Registry.BLOCK, FourWinds.id(name), value));
+        RoadTools.register(ToolApi.ITEM, (name, value) -> Registry.register((Registry)Registry.ITEM, FourWinds.id(name), value));
         ServerTickEvents.END_SERVER_TICK.register(RoadTools::serverTick);
-        CommandRegistrationCallback.EVENT.register((dispatcher, dedicated) -> RoadTools.registerCommands(dispatcher));
-        ServerLifecycleEvents.SERVER_STARTING.register(server -> RoadTools.serverStarting());
+        CommandRegistrationCallback.EVENT.register((dispatcher, dedicated) -> RammerSwitch.register(dispatcher));
         ServerLifecycleEvents.SERVER_STARTED.register(RoadTools::serverStarted);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> RoadTools.serverStopped());
     }
-
-    // ---- what the blocks and items are made with --------------------------------------------------------------
-
-    /** Earth roads dig as earth does, by shovel; paved ones need a pickaxe, as stone does. */
-    static BlockBehaviour.Properties roadProperties(RoadGrade grade) {
-        FabricBlockSettings settings = FabricBlockSettings.of(grade.rock ? Material.STONE : Material.DIRT,
-                grade == RoadGrade.TRACK ? MaterialColor.DIRT : MaterialColor.STONE).strength(grade.strength())
-                .sounds(grade.rock ? SoundType.STONE : SoundType.GRAVEL)
-                .breakByTool(grade.rock ? FabricToolTags.PICKAXES : FabricToolTags.SHOVELS);
-        return grade.rock ? settings.requiresTool() : settings;
-    }
-
-    static Item.Properties itemProperties() { return new Item.Properties().tab(tab); }
-
-    static boolean hasBlockEntity(BlockState state) { return state.getBlock() instanceof EntityBlock; }
-
-    // ---- the game rule ---------------------------------------------------------------------------------------
 
     static void gameRule(String name, boolean value) {
         RULES.put(name, GameRuleRegistry.register(name, GameRules.Category.MISC, GameRuleFactory.createBooleanRule(value)));
     }
 
-    static boolean gameRuleOn(ServerLevel level, String name) { return level.getGameRules().getBoolean(RULES.get(name)); }
+    /** Earth roads dig as earth does, by shovel; paved ones need a pickaxe, as stone does. */
+    static BlockBehaviour.Properties roadProperties(boolean stoneColour, float strength, boolean paved) {
+        FabricBlockSettings settings = FabricBlockSettings.of(paved ? Material.STONE : Material.DIRT,
+                stoneColour ? MaterialColor.STONE : MaterialColor.DIRT).strength(strength)
+                .sounds(paved ? SoundType.STONE : SoundType.GRAVEL)
+                .breakByTool(paved ? FabricToolTags.PICKAXES : FabricToolTags.SHOVELS);
+        return paved ? settings.requiresTool() : settings;
+    }
 
-    // ---- the claim mods ------------------------------------------------------------------------------------
+    static boolean gameRuleOn(ServerLevel level, String name) { return level.getGameRules().getBoolean(RULES.get(name)); }
 
     /** The player may break this block by hand here: Fabric's {@code BEFORE} break event, which claim mods refuse. */
     static boolean mayBreak(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state) {
@@ -92,8 +84,8 @@ final class ToolLoader {
     /** Sets a block where the player may break what is there now (see the class comment). */
     static int place(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, int flags) {
         placed.run();
-        if (!mayBreak(level, player, pos, level.getBlockState(pos))) return RammerPlatform.REFUSED;
-        return level.setBlock(pos, state, flags) ? RammerPlatform.PLACED : RammerPlatform.NOT_SET;
+        if (!mayBreak(level, player, pos, level.getBlockState(pos))) return REFUSED;
+        return level.setBlock(pos, state, flags) ? PLACED : NOT_SET;
     }
 
     // ---- for RammerCheck -------------------------------------------------------------------------------------

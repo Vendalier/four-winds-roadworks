@@ -1,5 +1,6 @@
 package dev.fourwinds.roads;
 
+import dev.fourwinds.roads.mixin.StreetTemplateAccess;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -14,8 +15,20 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 final class VillageAccess {
+    static StructureTemplate template(ServerLevel level,StreetTemplateAccess street) {
+        return street.fourwinds$streetTemplate(level.getStructureManager());
+    }
+
+    static BlockPos position(StructureTemplate.StructureBlockInfo block) { return block.pos; }
+
+    static String finalState(StructureTemplate.StructureBlockInfo block) {
+        var tag=block.nbt;
+        return tag==null?"":RoadGame.stringOf(tag,"final_state");
+    }
+
     static final TagKey<Structure> DESTINATIONS =
             TagKey.create(RoadApi.STRUCTURE, FourWinds.id("destinations"));
     static final TagKey<Structure> LANDMARKS =

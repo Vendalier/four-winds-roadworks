@@ -1,0 +1,144 @@
+{
+  "nav": {
+    "home": "Ana sayfa",
+    "tools": "Tokmaklar",
+    "roads": "Yollar",
+    "mods": "Uyumluluk",
+    "editor": "Yol düzenleyici",
+    "install": "Kurulum"
+  },
+  "ui": {
+    "get": "İndir",
+    "watch": "Oyunda izle",
+    "language": "Dil",
+    "search": "Rehberde ara",
+    "empty": "Sonuç yok. Daha kısa bir sözcük deneyin.",
+    "close": "Kapat",
+    "gallery": "Galeri",
+    "menu": "Menü",
+    "guide": "Oyuncu rehberi",
+    "issue": "Hata bildir"
+  },
+  "field": {
+    "tool": "Alet",
+    "surface": "Kaplama",
+    "length": "Uzunluk",
+    "width": "Genişlik",
+    "material": "Malzeme",
+    "blocks": "blok",
+    "recipe": "Tarifler",
+    "version": "Oyun sürümü",
+    "loader": "Mod yükleyici",
+    "estimate": "Tahmini tüketim"
+  },
+  "title": {
+    "home": "Minecraft’ta yol yapma ve köyleri bağlama modu",
+    "tools": "Yürürken yol döşe",
+    "roads": "Minecraft’ta köyler arası yollar",
+    "mods": "Mod paketleri ve uyumluluk",
+    "editor": "Haritada yol planla",
+    "install": "Four Winds Roadworks indirme ve kurulum"
+  },
+  "lead": {
+    "home": "Elinde bir tokmakla tek geçişte bütün bir sokağı döşeyebilirsin. Four Winds ayrıca Minecraft köylerini birbirine bağlayan yollar, köprüler, yol tabelaları ve hanlar oluşturur.",
+    "tools": "Tokmak tek geçişte yolun tüm genişliğini kaplar. Üssünü köye bağla veya ana caddeye parke taşı döşe.",
+    "roads": "Dünya oluşurken Four Winds köyleri ve kavşakları birbirine bağlar. Patikalar tapınaklara, karakollara ve cadı kulübelerine çıkar.",
+    "mods": "Hangi yapılara yol gider, biyom kaplamayı nasıl etkiler ve sunucuda yol yapımı nasıl yönetilir?",
+    "editor": "Dünya oluşmadan önce başlangıç noktasının çevresini incele. Gelecekteki üssüne yol ekle veya istemediğin güzergâhları sil.",
+    "install": "Minecraft Java Edition sürümünü ve mod yükleyicini seç. Bağlantılar resmî JAR dosyasını GitHub’dan indirir."
+  },
+  "shot": {
+    "cairn": "Savan yolunda taş yığını",
+    "bridge": "Nehir üzerinde taş köprü",
+    "gate": "Köy kapısındaki yol",
+    "inn": "Alacakaranlıkta han",
+    "walk": "Çayırda parke taşı döşeyen demir tokmak",
+    "surfaces": "Soldan sağa taş tuğla, parke taşı, çakıl ve toprak",
+    "map": "Kayıtlı dünyadaki yol ağı",
+    "plan": "Dünya oluşturmadan önce yol düzenleyici"
+  },
+  "build": {
+    "use": "Malzemeyi envanterinde tut. Elinde tokmakla sağ tıkla, güzergâhı yürü ve bitirmek için tekrar sağ tıkla. Yol seninle birlikte döner.",
+    "upgrade": "Çiftliğe giden patikayı genişletmek için demir tokmak ve parke taşıyla üzerinden geç. Daha düşük seviye tokmakların yaptığı yolları geliştirebilirsin.",
+    "terrain": "Tokmak araziye uyar, ekili toprağı, köy yollarını ve otomatik yolları korur. Demir ve elmas tokmak doğal kayada da çalışır.",
+    "repair": "Örste kendi malzemesiyle onar. Kırılmazlık ve Tamir büyülerini kabul eder.",
+    "cost": "Hayatta kalma modunda varsayılan tüketim blok başına bir parçadır. Hesap düz yol içindir. Virajlar ve eğimler toplamı değiştirebilir.",
+    "pack": "Döşemeci sırt çantası dokuz yığın alır. Tokmak önce çanta dışındaki malzemeyi kullanır."
+  },
+  "craft": {
+    "tool": "Ortaya ve altına birer çubuk koy. Ortanın üstüne, sağına ve soluna kütük, kırık taş, demir külçesi veya elmas yerleştir.",
+    "roadbed": "Toprak, kum ve çakılı birleştir.",
+    "setts": "İki yol dolgusunun üstüne iki kırık taş.",
+    "bricks": "İki parke taşının üstüne iki taş tuğla.",
+    "pack": "Üst köşelere ip, kalan altı kenar yuvasına deri koy. Ortayı boş bırak."
+  },
+  "trip": {
+    "signs": "Kavşaktaki tabelalarda hedefler ve blok cinsinden uzaklıklar yazar. Dar yollar köylere gider, geniş yollar uzak kavşakları bağlar.",
+    "style": "Yollar gölleri dolaşır ve yamaçları kıvrılarak çıkar. Bataklıkta kütükler, çölde kum taşı izleri ve karda işaret direkleri görebilirsin.",
+    "stops": "Kavşakta bir kuyuya, uzun yolculukta ahırlı bir hana, nehrin dar yerinde ahşap veya taş bir köprüye rastlayabilirsin.",
+    "speed": "Otomatik yollarda yaya veya atla varsayılan olarak %15 daha hızlı gidersin. Köy sokakları, elle döşenen yollar ve 0.4.0 öncesi güzergâhlar buna dahil değildir.",
+    "legacy": "1.16.5 ve sonraki sürümlerde yeni dünyalar tam yol ağını kullanır. Mevcut 1.16.5 dünyalarında eski yollar korunur.",
+    "config": "Sadece tokmakları kullanmak için dünyayı oluşturmadan önce roads=false ayarla. Hız bonusunu roadSpeedBonus=0 ile kapat."
+  },
+  "setup": {
+    "choose": "Sürümü ve yükleyiciyi kontrol et. Güncellemeden önce dünyanı yedekle.",
+    "install": "JAR dosyasını profilin mods klasörüne koy, modun eski kopyalarını kaldır ve aynı profili başlat.",
+    "fabric": "1.16.5 ve sonrası için Fabric kullanıyorsan uygun Fabric API sürümünü de yükle.",
+    "save": "Hemen yol döşeyebilirsin. Otomatik yollar sadece normal dünyada yeni oluşan bölgelerde çıkar. Daha önce gezdiğin yerlerin ötesine git.",
+    "server": "Sunucuya ve tüm istemcilere aynı sürümü kur. Legacy Fabric 1.12.2 sürümünde tokmak yoktur.",
+    "help": "Oyun açılmazsa gerekli modları kontrol et. Bildirime oyun sürümünü, yükleyiciyi ve başlangıç günlüğünü ekle."
+  },
+  "compat": {
+    "places": "Ağa yakınsa Towns and Towers köylerine ve Dungeons and Taverns hanlarına yol gidebilir.",
+    "biomes": "Terralith ve Biomes O’ Plenty ile kaplama biyoma göre değişir. Yollar Tectonic arazisine uyar.",
+    "tfc": "TerraFirmaCraft standart köyleri içermez. Kavşaklar ve diğer modların yapıları arasındaki yolları ara.",
+    "via": "Via Romana, tokmakla yapılan yollarda hızlı yolculuğu destekler. Eski Forge 1.19.2 sürümü çoğunlukla döşeli ana yolları tanır.",
+    "packs": "Modu paketlerine ekleyebilirsin. Uygun sürümlerde yerleşim, önemli yapı ve kalıntılar için şu yapı etiketlerini kullan.",
+    "server": "Tokmaklar inşa izinlerine uyar. Operatörler /fourwinds rammers off ile hepsini durdurabilir. Günlükte her bölümü kimin yaptığı yazar."
+  },
+  "preview": {
+    "status": "Yol düzenleyici Minecraft 1.16.5 ve sonrasında kullanılabilir. Her iki 1.12.2 sürümünde de eski yol ağı korunur.",
+    "route": "R tuşuna basıp 1, 2 veya 3 ile yol türünü seç. Karada, köyde veya yolda aralarında 24–3200 blok olan iki noktaya tıkla. Düzenleyici güzergâh arar.",
+    "remove": "X tuşuna basıp silinecek yolu seç. Ctrl+Z geri alır, Ctrl+Y yineler.",
+    "spawn": "P tuşuna basıp karaya tıklayarak doğma noktasını taşı. Home haritayı oraya ortalar.",
+    "export": "Ctrl+S ile .roadplan dosyası kaydet. Sunucudaki aynı klasöre kopyala. Yeni dünyada aynı tohumu, ön ayarı ve modları kullan.",
+    "maps": "Gezgin tüccar ve çırak veya üstü haritacılar, keşfedilmemiş yerler dahil yakın yolların haritalarını satabilir.",
+    "signs": "Bir çubuğun üzerine tabela koy. Örste adlandır, eğilerek evindeki bir blokta kullan. Eve dönüşü göstermek için kavşağa yerleştir."
+  },
+  "misc": {
+    "see": "Ayrıntılar",
+    "seed": "Dünya tohumu",
+    "disclosure": "Yapay zekâ desteğiyle geliştirildi. Görüntüler Minecraft’ta kaydedildi.",
+    "dev": "Geliştirme aşamasında",
+    "copied": "Kopyalandı",
+    "newfaq": "Sunucuda da mod gerekir mi?",
+    "oldfaq": "Mevcut dünyada çalışır mı?",
+    "toolsfaq": "Otomatik yolları kapatabilir miyim?",
+    "release": "Güncel sürüm"
+  },
+  "story": {
+    "heading": "Toprak patikadan taş sokağa",
+    "tools": "Üç kütükle iki çubuktan ahşap tokmak yapabilirsin. Madene kadar bir patika açmak için yeterli. Yolun kenarına evler dikilince demir tokmak ve parke taşlarıyla aynı yerden bir daha geç. Üç blok genişliğindeki patika beş blok genişliğinde taş döşeli bir sokağa dönüşür.",
+    "toolsMore": "Tokmak yapımı",
+    "roadsTitle": "Köyden köye",
+    "roads": "Tabelalar bir sonraki köyün ne kadar uzakta olduğunu gösterir. Uzun bir yolculukta ahırlı bir hana rastlayabilirsin. Bataklığa doğru ayrılan dar patika ise seni bir cadı kulübesine götürebilir.",
+    "signpost": "Kavşaktaki tabelanın yanında bir haritacı ve at",
+    "roadsMore": "Yollar nereye çıkar?",
+    "editorTitle": "Gelecekteki limanın yolu",
+    "editor": "Sunucu dünyasını oluşturmadan önce haritada liman için bir koy seçebilirsin. Yakındaki köyü kıyıya bağla ve doğma noktasını iskeleyi kuracağın yere taşı.",
+    "editorMore": "Planı sunucuda kullanma",
+    "calculator": "Malzeme hesabı",
+    "how": "İlk yolunu döşe",
+    "upgrade": "Yolu genişletme",
+    "care": "Onarım ve büyüler",
+    "bridge": "Köprüler ve hanlar",
+    "bonus": "Yaya ve atlı hızı",
+    "addRoad": "Yol ekleme",
+    "server": "Planı sunucuya aktarma",
+    "dirt": "Sıkıştırılmış toprak",
+    "gravel": "Çakıl",
+    "stone": "Parke taşı",
+    "bricks": "Taş tuğla",
+    "swing": "Başınla çarparsan tabela sallanır."
+  }
+}

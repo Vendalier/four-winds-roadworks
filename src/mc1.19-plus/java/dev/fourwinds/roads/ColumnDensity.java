@@ -26,7 +26,13 @@ final class ColumnDensity {
     // A mod that compiles the density into a class of its own, such as C2ME, keeps its caches in fields of its own
     // types and turns ours away. Its answers are the same and already quick, so it is asked directly.
     private static DensityFunction cache(DensityFunction source) {
-        try { return source.mapAll(ColumnDensity::wrap); }
+        try {
+            // mapAll visits common subexpressions more than once. Reuse a single memo for equal
+            // markers throughout this thread's graph, including repeated terrain spline inputs.
+            var shared=new java.util.HashMap<DensityFunction,DensityFunction>();
+            return source.mapAll(f->f instanceof DensityFunctions.MarkerOrMarked
+                    ?shared.computeIfAbsent(f,ColumnDensity::wrap):f);
+        }
         catch (RuntimeException e) { return source; }
     }
 

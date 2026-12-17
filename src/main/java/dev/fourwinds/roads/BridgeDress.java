@@ -17,9 +17,11 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
-import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
@@ -37,7 +39,7 @@ final class BridgeDress {
     enum Kind {
         /** The 0.3 deck: masonry on dressed piers, or a timber deck on pile bents. Only a booth is added. */
         CLASSIC,
-        /** A timber house over the deck: walls with windows, a pitched roof, open portals and lanterns. */
+        /** A timber frame over the deck, with a pitched roof, open portals and lanterns. */
         COVERED,
         /** A plank deck on log bents with girts and knee braces, high over a small stream. */
         TRESTLE,
@@ -112,6 +114,12 @@ final class BridgeDress {
     private static int side(long salt) { return roll(salt+1,0,0,2)==0?-1:1; }
 
     boolean covers(int t) { return kind==Kind.COVERED && t>=coverFrom && t<=coverTo; }
+    /** No parapet under the roof. A framed portal also needs the eave and the first step beyond it clear. */
+    boolean clearApproach(int t) {
+        if (kind!=Kind.COVERED) return false;
+        int extra=framed()?2:0;
+        return t>=coverFrom-extra && t<=coverTo+extra;
+    }
     /** True for a row the crossing is built on. A ford is laid only where the water is. */
     boolean carries(int t) { return kind!=Kind.FORD || t>=left && t<=right; }
     private boolean marked(int t) { for (int m:marks) if (m==t) return true; return false; }
@@ -142,11 +150,21 @@ final class BridgeDress {
         var pos=new BlockPos(p.x(),y,p.z());
         if (!terrain.reachable(pos)) return false;
         var old=terrain.level.getBlockState(pos);
-        if (old.hasBlockEntity() || terrain.protectedAt(p,y,y,false)) return false;
+        if (RoadCompat.hasBlockEntity(old) || terrain.protectedAt(p,y,y,false)) return false;
         if (old.is(BlockTags.LOGS)) Trees.fell(terrain,pos);
         else if (!(old.isAir() || RoadBlocks.canClear(old) || old.is(BlockTags.LEAVES) || RoadBlocks.water(old))) return false;
         terrain.put(p,y,state,palette);
         return true;
+    }
+
+    /** As {@link #set}, but natural ground gives way too: a beam that rests on the bank where it meets the deck. */
+    private static boolean bed(RoadTerrain terrain,Point p,int y,BlockState state,RoadMaterials palette) {
+        var pos=new BlockPos(p.x(),y,p.z());
+        if (terrain.reachable(pos) && !terrain.protectedAt(p,y,y,false) && RoadBlocks.naturalGround(terrain.level.getBlockState(pos))) {
+            terrain.put(p,y,state,palette);
+            return true;
+        }
+        return set(terrain,p,y,state,palette);
     }
 
     // ---- covered bridge ----------------------------------------------------------------------------------
@@ -158,12 +176,18 @@ final class BridgeDress {
     private int roofAt(int offset) { return y+4+(width+1)/2-ridgeDistance(offset); }
 
     /**
-     * The house over one deck tile: a wall on each edge tile, three blocks high with windows and a plank top plate, and
-     * a pitched roof of stairs over every tile, a slab on the ridge of an odd deck. Inside the clear height is five
+     * The house over one deck tile. With newBuildings, the framed bridge below; otherwise the look of 0.6.1: a wall
+     * on each edge tile, three blocks high with windows and a plank top plate, and a pitched roof of stairs over
+     * every tile, a slab on the ridge of an odd deck. Inside the clear height is five
      * blocks at the ridge, four at the portals, whose gables are boarded above the opening. Only planks, stairs,
      * slabs and lanterns stand above the deck: the tidying before lighting clears logs there.
      */
     void cover(RoadTerrain terrain,RoadCell c,RoadMaterials palette) {
+        if (framed()) coverFramed(terrain,c,palette);
+        else coverClassic(terrain,c,palette);
+    }
+
+    private void coverClassic(RoadTerrain terrain,RoadCell c,RoadMaterials palette) {
         int t=c.t(),o=c.offset();
         boolean portal=t==coverFrom || t==coverTo;
         boolean wall=o==edge(width,-1) || o==edge(width,1);
@@ -184,7 +208,7 @@ final class BridgeDress {
         set(terrain,c.p(),roof,top,palette);
         if (!wall && !portal && marked(t) && terrain.materials.usesLanterns()
                 && o==(width%2==0?(roll(salt+7,t,0,2)==0?-1:0):0))
-            set(terrain,c.p(),roof-1,Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING,true),palette);
+            set(terrain,c.p(),roof-1,Blocks.LANTERN.defaultBlockState().setValue(BlockStateProperties.HANGING,true),palette);
     }
 
     // The eaves: one stair beyond each wall, level with the top plate.
@@ -195,6 +219,169 @@ final class BridgeDress {
             Point p=route.eastWest()?new Point(t,center+o):new Point(center+o,t);
             if (!terrain.owns(p)) continue;
             placed|=set(terrain,p,roofAt(o),stair(stairs(palette),RoadBlocks.direction(!route.eastWest(),towardRidge(o)),false),palette);
+        }
+        return placed;
+    }
+
+    // ---- covered bridge, framed ---------------------------------------------------------------------------
+
+    // A covered crossing is a sequence of frames, visible through both sides. Keep logs out of the gables
+    // over the carriageway. The last clearance pass removes logs there.
+    // The outside plate carries the eaves. Only the bargeboards and ridge use the dark frame wood.
+    private static final int PANEL=4;
+
+    private static boolean framed() { return RoadConfig.NEW_BUILDINGS.get(); }
+
+    /** The boarding: the region's wood, but spruce where it is dark oak, so the frame can be darker still. */
+    private RegionCharacter.Wood sidingWood() {
+        return wood==RegionCharacter.Wood.DARK_OAK?RegionCharacter.Wood.SPRUCE:wood;
+    }
+    private Block siding(RoadMaterials p) { return wood(p,sidingWood().planks(),Blocks.SPRUCE_PLANKS); }
+    /** The frame and roof: darker than the siding. */
+    private RegionCharacter.Wood frameWood() {
+        return sidingWood()==RegionCharacter.Wood.SPRUCE?RegionCharacter.Wood.DARK_OAK:RegionCharacter.Wood.SPRUCE;
+    }
+    /**
+     * Dressed timber: stripped logs. The felling of a tree in the way follows connected logs but never stripped ones
+     * ({@link Trees#fell}), so a tree touching the frame is felled without taking the frame with it.
+     */
+    private Block frameLog(RoadMaterials p) { return wood(p,frameWood().strippedLog(),Blocks.STRIPPED_SPRUCE_LOG); }
+    private Block framePlanks(RoadMaterials p) { return wood(p,frameWood().planks(),Blocks.SPRUCE_PLANKS); }
+    private Block frameStairs(RoadMaterials p) { return wood(p,frameWood().stairs(),Blocks.SPRUCE_STAIRS); }
+    private Block frameSlab(RoadMaterials p) { return wood(p,frameWood().slab(),Blocks.SPRUCE_SLAB); }
+    /** A detail block of the frame's wood, or null where the palette has none (TerraFirmaCraft): the detail is left out. */
+    private Block frameDetail(RoadMaterials p,Block spruce,Block darkOak) {
+        Block wanted=frameWood()==RegionCharacter.Wood.DARK_OAK?darkOak:spruce;
+        return p.supports(wanted)?wanted:null;
+    }
+    private static final BlockState HANGING_LANTERN=RoadCompat.hangingLantern();
+    private int lanternSide() { return roll(salt+43,0,0,2)==0?-1:1; }
+
+    private int wallOffset(int s) { return edge(width,s)+s; }
+    private int eaveOffset(int s) { return edge(width,s)+2*s; }
+    private int eaveDistance() { return ridgeDistance(eaveOffset(1)); }
+    private boolean onDeck(int o) { return o>=edge(width,-1) && o<=edge(width,1); }
+
+    /** How many bays the walls have: each about PANEL rows long. */
+    private int bays() { return Math.max(1,Math.round((coverTo-coverFrom)/(float)PANEL)); }
+    /** The row of post k, from 0 at the first portal to bays() at the second: spread evenly, so no bay is short. */
+    private int postRow(int k) { return coverFrom+Math.round(k*(coverTo-coverFrom)/(float)bays()); }
+    /** The bay a row lies in, from 0; a post row starts its bay. */
+    private int bay(int t) {
+        int k=0;
+        while (k<bays()-1 && postRow(k+1)<=t) k++;
+        return k;
+    }
+    private boolean post(int t) { return t>=coverFrom && t<=coverTo && (t==coverTo || postRow(bay(t))==t); }
+
+    private static BlockState log(Block block,Direction.Axis axis) {
+        return block.defaultBlockState().setValue(RotatedPillarBlock.AXIS,axis);
+    }
+    private static BlockState slabOf(Block block,SlabType type) {
+        return block.defaultBlockState().setValue(SlabBlock.TYPE,type);
+    }
+
+    /** At each end the dark rake stands one row proud of the truss. Both widths have a solid
+     * spine below the cap. On the trunk road the extra column lets the last stair climb higher. */
+    private void framedRoof(RoadTerrain terrain,Point p,int o,boolean eastWest,boolean verge,RoadMaterials palette) {
+        int d=ridgeDistance(o),i=eaveDistance()-d;
+        if (i==0) {
+            set(terrain,p,y+5,slabOf(frameSlab(palette),SlabType.TOP),palette);
+        } else if (d==0) {
+            set(terrain,p,y+7,framePlanks(palette).defaultBlockState(),palette);
+            set(terrain,p,y+8,width%2==0?slabOf(frameSlab(palette),SlabType.BOTTOM)
+                    :framePlanks(palette).defaultBlockState(),palette);
+        } else {
+            // A lower return at each gable gives the end grain a shadow without thickening the whole roof.
+            var face=RoadBlocks.direction(!eastWest,towardRidge(o));
+            Block shingle=verge?frameStairs(palette):wood(palette,sidingWood().stairs(),Blocks.SPRUCE_STAIRS);
+            set(terrain,p,y+5+i,stair(shingle,face,false),palette);
+            if (verge && i>=2) set(terrain,p,y+4+i,stair(frameStairs(palette),face.getOpposite(),true),palette);
+        }
+    }
+
+    private void coverFramed(RoadTerrain terrain,RoadCell c,RoadMaterials palette) {
+        int t=c.t(),o=c.offset(),d=ridgeDistance(o);
+        boolean ew=c.route().eastWest(),portal=t==coverFrom || t==coverTo;
+        Point p=c.p();
+        if (post(t)) {
+            set(terrain,p,y+5,framePlanks(palette).defaultBlockState(),palette);
+            if (o==edge(width,-1) || o==edge(width,1))
+                set(terrain,p,y+4,stair(frameStairs(palette),RoadBlocks.direction(!ew,Integer.signum(o)),true),palette);
+            if (!portal && o==middle() && bay(t)%2==1 && terrain.materials.usesLanterns())
+                set(terrain,p,y+4,HANGING_LANTERN,palette);
+        }
+        // Recessed infill. A pair of raking braces meet the solid spine, with a king post on odd decks.
+        if (portal || t==coverFrom+1 || t==coverTo-1) {
+            boolean king=width%2!=0 && d==0;
+            BlockState panel=siding(palette).defaultBlockState();
+            if (portal && d>0 && eaveDistance()-d==2)
+                panel=stair(frameStairs(palette),RoadBlocks.direction(!ew,towardRidge(o)),false);
+            if (king && portal) panel=framePlanks(palette).defaultBlockState();
+            set(terrain,p,y+6,panel,palette);
+            if (d==1 && width%2!=0)
+                set(terrain,p,y+7,portal?stair(frameStairs(palette),RoadBlocks.direction(!ew,towardRidge(o)),false)
+                        :siding(palette).defaultBlockState(),palette);
+        }
+        framedRoof(terrain,p,o,ew,false,palette);
+    }
+
+    /** The column under the ridge; on an even deck, the one of the two middle columns on the lantern side. */
+    private int middle() { return width%2!=0?0:(lanternSide()<0?-1:0); }
+
+    private Point at(Route route,int t,int o) {
+        return route.eastWest()?new Point(t,center+o):new Point(center+o,t);
+    }
+
+    /**
+     * What stands outside the deck: the walls on their beams, the eaves and brackets, and the roof over the rows
+     * beyond each portal, with a lantern hung over the way in.
+     */
+    private boolean framedFittings(RoadTerrain terrain,Route route,RoadMaterials palette) {
+        boolean placed=false,eastWest=route.eastWest();
+        var along=RoadBlocks.axis(eastWest);
+        for (int t=coverFrom-1;t<=coverTo+1;t++) {
+            if (!route.contains(t)) continue;
+            boolean verge=t<coverFrom || t>coverTo;
+            for (int o=eaveOffset(-1);o<=eaveOffset(1);o++) {
+                Point p=at(route,t,o);
+                if (!terrain.owns(p) || onDeck(o) && !verge) continue;
+                int s=o<0?-1:1;
+                var inward=RoadBlocks.direction(!eastWest,-s);
+                if (o==wallOffset(s)) {
+                    // The chord and the wall plate run one row past each portal, so their ends show under the verge.
+                    placed|=bed(terrain,p,y,log(frameLog(palette),along),palette);
+                    placed|=set(terrain,p,y+5,log(frameLog(palette),along),palette);
+                    if (!verge) placed|=wall(terrain,p,t,s,eastWest,palette);
+                }
+                if (o==eaveOffset(s) && post(t))
+                    placed|=set(terrain,p,y+4,stair(frameStairs(palette),inward,true),palette);
+                // A lantern on a chain under each end of the wall plate lights the way in, clear of the road.
+                if (o==wallOffset(s) && verge && terrain.materials.usesLanterns()) {
+                    Block chain=BlockIds.first("minecraft:iron_chain","minecraft:chain");
+                    if (chain!=null) set(terrain,p,y+4,chain.defaultBlockState(),palette);
+                    set(terrain,p,chain!=null?y+3:y+4,HANGING_LANTERN,palette);
+                }
+                framedRoof(terrain,p,o,eastWest,verge,palette);
+                placed=true;
+            }
+        }
+        return placed;
+    }
+
+    /** Keep the river visible from both banks. The rail forms one continuous cap below the opening. */
+    private boolean wall(RoadTerrain terrain,Point p,int t,int s,boolean eastWest,RoadMaterials palette) {
+        boolean placed=false;
+        if (post(t)) {
+            for (int h=1;h<=4;h++) placed|=set(terrain,p,y+h,log(frameLog(palette),Direction.Axis.Y),palette);
+            set(terrain,p,y-1,stair(frameStairs(palette),RoadBlocks.direction(!eastWest,-s),true),palette);
+        } else {
+            placed|=set(terrain,p,y+1,siding(palette).defaultBlockState(),palette);
+            placed|=set(terrain,p,y+2,slabOf(frameSlab(palette),SlabType.BOTTOM),palette);
+            int k=bay(t),first=postRow(k),last=postRow(k+1);
+            if (last-first>2 && (t==first+1 || t==last-1))
+                placed|=set(terrain,p,y+4,stair(frameStairs(palette),
+                        RoadBlocks.direction(eastWest,t==first+1?-1:1),true),palette);
         }
         return placed;
     }
@@ -228,6 +415,7 @@ final class BridgeDress {
                 Direction back=RoadBlocks.direction(ew,-1),ahead=RoadBlocks.direction(ew,1);
                 rail=fence.defaultBlockState().setValue(prop(back),railAt(survey,c,t-1)).setValue(prop(ahead),railAt(survey,c,t+1));
             } else rail=Blocks.SPRUCE_SLAB.defaultBlockState();
+            if (framed() && bent && square) rail=log(wood(palette,Blocks.STRIPPED_DARK_OAK_LOG,Blocks.STRIPPED_SPRUCE_LOG),Direction.Axis.Y);
             terrain.put(c.p(),c.y()+1,rail,palette);
         }
         int lo=o,hi=o;
@@ -236,12 +424,21 @@ final class BridgeDress {
         boolean post=bent && (o==lo || o==hi);
         // Over a village street only the beams under the deck are built, as in 0.3.
         boolean street=terrain.crossesAboveStreet(c.p(),c.ground().y(),c.y());
+        if (bent && !street && RoadConfig.NEW_BUILDINGS.get()) {
+            // The building guide's bent: the outer posts lean out a block for every four of height, and a tall bent
+            // has an X brace. Each deck tile builds its own column; the edge tiles build the columns outside the deck.
+            var bentShape=new Bent(survey,t,lo,hi);
+            column(terrain,c,o,bentShape,stairWood,palette);
+            if (o==lo) for (int x=lo-1;x>=lo-bentShape.leftLean;x--) column(terrain,c,x,bentShape,stairWood,palette);
+            if (o==hi) for (int x=hi+1;x<=hi+bentShape.rightLean;x++) column(terrain,c,x,bentShape,stairWood,palette);
+            return;
+        }
         int bottom=RoadGame.minY(terrain.level);
         for (int d=1;c.y()-d>bottom;d++) {
             if (!bent && d>1 || !bent && !c.edgeTile() || street && d>1) break;
             var pos=new BlockPos(c.p().x(),c.y()-d,c.p().z());
             var original=terrain.level.getBlockState(pos);
-            if (original.hasBlockEntity() || !(original.isAir() || RoadBlocks.water(original) || original.is(RoadBlocks.ICE)
+            if (RoadCompat.hasBlockEntity(original) || !(original.isAir() || RoadBlocks.water(original) || original.is(RoadBlocks.ICE)
                     || RoadBlocks.canClear(original)) || terrain.protectedAt(c.p(),pos.getY(),pos.getY(),c.route().entersStreet(t),c.streetVerge())) break;
             BlockState state=null;
             if (!bent) state=RoadBlocks.timber(RoadBlocks.axis(ew));
@@ -253,6 +450,66 @@ final class BridgeDress {
                 state=stair(stairWood,RoadBlocks.direction(!ew,toward),true).setValue(StairBlock.WATERLOGGED,RoadBlocks.water(original));
             }
             if (state!=null) terrain.put(c.p(),pos.getY(),state,palette);
+        }
+    }
+
+    /**
+     * The shape of one trestle bent with leaning posts: the deck spans offsets lo..hi; a post leans out a block at
+     * each girt below the first, at most twice, and only within the chunk of the deck's edge tile, so every chunk
+     * that builds a part of the bent draws the same shape.
+     */
+    private static final class Bent {
+        final int lo,hi,leftLean,rightLean;
+        Bent(RouteSurvey survey,int t,int lo,int hi) {
+            this.lo=lo; this.hi=hi;
+            this.leftLean=lean(survey,t,lo,-1);
+            this.rightLean=lean(survey,t,hi,1);
+        }
+        private static int lean(RouteSurvey survey,int t,int edge,int out) {
+            Point at=survey.point(t,edge);
+            int k=0;
+            while (k<2) {
+                Point next=survey.point(t,edge+out*(k+1));
+                if (next.x()>>4!=at.x()>>4 || next.z()>>4!=at.z()>>4) break;
+                k++;
+            }
+            return k;
+        }
+        int left(int d) { return lo-Math.min(d<2?0:(d-1)/4,leftLean); }
+        int right(int d) { return hi+Math.min(d<2?0:(d-1)/4,rightLean); }
+    }
+
+    /** Builds column x of a leaning bent from the deck down to the ground. */
+    private static void column(RoadTerrain terrain,RoadCell c,int x,Bent bent,Block stairWood,RoadMaterials palette) {
+        var survey=terrain.survey(c.route());
+        boolean ew=c.route().eastWest();
+        int t=c.t();
+        Point p=x==c.offset()?c.p():survey.point(t,x);
+        if (!terrain.owns(p)) return;
+        int bottom=RoadGame.minY(terrain.level);
+        for (int d=1;c.y()-d>bottom;d++) {
+            var pos=new BlockPos(p.x(),c.y()-d,p.z());
+            var original=terrain.level.getBlockState(pos);
+            if (RoadCompat.hasBlockEntity(original) || !(original.isAir() || RoadBlocks.water(original) || original.is(RoadBlocks.ICE)
+                    || RoadBlocks.canClear(original)) || terrain.protectedAt(p,pos.getY(),pos.getY(),c.route().entersStreet(t),c.streetVerge())) break;
+            int l=bent.left(d),r=bent.right(d);
+            if (x<l || x>r) continue;
+            BlockState state=null;
+            boolean water=RoadBlocks.water(original);
+            if (d==1) state=x>=bent.lo && x<=bent.hi?RoadBlocks.timber(RoadBlocks.axis(!ew)):null;
+            else if (x==l || x==r) state=RoadBlocks.timber(Direction.Axis.Y);
+            else if ((d-1)%4==0) state=RoadBlocks.timber(RoadBlocks.axis(!ew));
+            else if ((d-2)%4==0 && (x==l+1 || x==r-1)) {
+                int toward=x==l+1 && x==r-1?(((d-2)/4)%2==0?-1:1):x==l+1?-1:1;
+                state=stair(stairWood,RoadBlocks.direction(!ew,toward),true).setValue(StairBlock.WATERLOGGED,water);
+            } else if (d>5 && r-l-1>=3) {
+                // The X brace of a tall bent: the knee braces above, a block or two where the arms cross and a foot brace
+                // against each post in the row above the next girt.
+                if ((d-4)%4==0 && (x==l+1 || x==r-1))
+                    state=stair(stairWood,RoadBlocks.direction(!ew,x==l+1?-1:1),false).setValue(StairBlock.WATERLOGGED,water);
+                else if ((d-3)%4==0 && x>l+1 && x<r-1 && Math.abs(2*x-l-r)<=1) state=RoadBlocks.timber(RoadBlocks.axis(!ew));
+            }
+            if (state!=null) terrain.put(p,pos.getY(),state,palette);
         }
     }
 
@@ -285,7 +542,7 @@ final class BridgeDress {
         for (int d=1;d<=4;d++) {
             var pos=new BlockPos(c.p().x(),y-d,c.p().z());
             var old=terrain.level.getBlockState(pos);
-            if (old.hasBlockEntity() || terrain.protectedAt(c.p(),y-d,y-d,false)) break;
+            if (RoadCompat.hasBlockEntity(old) || terrain.protectedAt(c.p(),y-d,y-d,false)) break;
             if (old.isAir() || RoadBlocks.water(old) || RoadBlocks.canClear(old)) { terrain.put(c.p(),y-d,Blocks.COBBLESTONE.defaultBlockState(),palette); continue; }
             if (RoadBlocks.naturalGround(old)) {
                 boolean firm=RoadApi.solid(terrain.level.getBlockState(pos.below()));
@@ -318,6 +575,45 @@ final class BridgeDress {
         return placed;
     }
 
+    /**
+     * The building guide's ford markers: at each end of the ford, on the bank opposite the stepping stones and a block
+     * clear of the way, a post of dressed timber topped with a lantern, so the crossing is found after dark and the
+     * water can be read against it.
+     */
+    private boolean markers(RoadTerrain terrain,Route route) {
+        var survey=terrain.survey(route);
+        boolean placed=false;
+        Block post=wood(terrain.materials,Blocks.STRIPPED_SPRUCE_LOG,Blocks.STRIPPED_SPRUCE_LOG);
+        if (!terrain.materials.supports(post)) return false;
+        for (int t:new int[]{left,right}) {
+            if (!route.contains(t)) continue;
+            int off=-side;
+            while (survey.deckDepth(t,off)>=0) off-=side;
+            // The same span is visited by distant road chunks. Only an owner may look up
+            // structures. Four consecutive candidates can touch at most two adjacent chunks,
+            // so each owner can see the full run and agrees on the first suitable column.
+            if (!terrain.owns(survey.point(t,off)) && !terrain.owns(survey.point(t,off-3*side))) continue;
+            // The first dry column past the way within four blocks, about level with the water's edge.
+            Point p=null;
+            int top=0;
+            for (int k=0;k<4 && p==null;k++,off-=side) {
+                Point q=survey.point(t,off);
+                int surveyed=terrain.surveyed(q),ground=Column.top(surveyed);
+                if (Column.wet(surveyed) || ground<y-1 || ground>y+2 || terrain.protectedAt(q,ground+1,ground+3,false)) continue;
+                boolean road=false;
+                for (Route other:terrain.network.near(new ChunkPos(q.x()>>4,q.z()>>4)))
+                    if (other.mayReach(q,8) && terrain.onRoad(other,q,other==route?0:1)) road=true;
+                if (!road) { p=q; top=ground; }
+            }
+            BlockState foot=Blocks.STONE_BRICKS.defaultBlockState();
+            if (p==null || !terrain.owns(p) || !set(terrain,p,top+1,foot,terrain.materials)) continue;
+            placed=true;
+            set(terrain,p,top+2,log(post,Direction.Axis.Y),terrain.materials);
+            if (terrain.materials.usesLanterns()) set(terrain,p,top+3,Blocks.LANTERN.defaultBlockState(),terrain.materials);
+        }
+        return placed;
+    }
+
     // ---- keeper's booth ----------------------------------------------------------------------------------
 
     // The booth stands within BOOTH_REACH rows of the abutment, on its own floor, which may sit a block into rising
@@ -342,6 +638,9 @@ final class BridgeDress {
             int from=end<0?seat-shift-BOOTH_ROWS+1:seat+shift;
             int mid=from+1;
             if (!route.contains(from) || !route.contains(from+BOOTH_ROWS-1)) continue;
+            // The framed covered bridge's roof runs a row past each portal and its eaves two columns past the lane:
+            // the booth keeps a row clear of that, or the roof, built first, would cut it in half.
+            if (kind==Kind.COVERED && framed() && from<=coverTo+3 && from+BOOTH_ROWS-1>=coverFrom-3) continue;
             int across=survey.center(mid)+s*(Math.abs(terrain.finish.laneEdge(route,mid,s))+gap);
             int high=Integer.MIN_VALUE,low=Integer.MAX_VALUE;
             boolean ok=true;
@@ -363,6 +662,7 @@ final class BridgeDress {
             if (!ok) continue;
             int grade=survey.grade(mid),floor=Math.min(high,grade+1);
             if (floor<grade-1 || high>floor+1 || low<floor-BOOTH_FOOTING) continue;
+            if (framed() && !roofRoom(terrain,route,new Booth(from,across,s,floor))) continue;
             found=new Booth(from,across,s,floor);
             break search;
         }
@@ -375,16 +675,39 @@ final class BridgeDress {
         return found;
     }
 
+    // The framed booth's roof and the sill behind it reach a block past the hut on every side.
+    private static int reach() { return framed()?1:0; }
+
     private static boolean ownsPart(RoadTerrain terrain,Route route,Booth booth) {
-        for (int a=0;a<BOOTH_ROWS;a++) for (int b=0;b<BOOTH_DEPTH;b++) if (terrain.owns(boothPoint(route,booth,a,b))) return true;
+        int r=reach();
+        for (int a=-r;a<BOOTH_ROWS+r;a++) for (int b=-r;b<BOOTH_DEPTH+r;b++) if (terrain.owns(boothPoint(route,booth,a,b))) return true;
         return false;
     }
 
     // Every chunk that holds part of the booth can see the whole of it, so they all agree.
     private static boolean inVillage(RoadTerrain terrain,Route route,Booth booth) {
-        for (int a=0;a<BOOTH_ROWS;a++) for (int b=0;b<BOOTH_DEPTH;b++)
-            if (terrain.protectedAt(boothPoint(route,booth,a,b),booth.floor()-3,booth.floor()+6,false)) return true;
+        int r=reach();
+        for (int a=-r;a<BOOTH_ROWS+r;a++) for (int b=-r;b<BOOTH_DEPTH+r;b++)
+            if (terrain.protectedAt(boothPoint(route,booth,a,b),booth.floor()-3,booth.floor()+7,false)) return true;
         return false;
+    }
+
+    /**
+     * Room for the framed booth's overhang: no road under the ring beyond the hut except the verge on the road side,
+     * ground under the eaves at least three blocks below them, and the ground behind the back wall no higher than the
+     * floor, so the sill stands clear. Worked out from the survey alone, as {@link #site} is.
+     */
+    private static boolean roofRoom(RoadTerrain terrain,Route route,Booth booth) {
+        for (int a=-1;a<=BOOTH_ROWS;a++) for (int b=-1;b<=BOOTH_DEPTH;b++) {
+            if (a>=0 && a<BOOTH_ROWS && b>=0 && b<BOOTH_DEPTH) continue;
+            Point p=boothPoint(route,booth,a,b);
+            int ground=terrain.surveyed(p);
+            if (Column.top(ground)>booth.floor()+(b==BOOTH_DEPTH?0:2)) return false;
+            if (b<0) continue;
+            for (Route other:terrain.network.near(new ChunkPos(p.x()>>4,p.z()>>4)))
+                if (other.mayReach(p,8) && terrain.onRoad(other,p,other==route?0:1)) return false;
+        }
+        return true;
     }
 
     private static Point boothPoint(Route route,Booth booth,int a,int b) {
@@ -398,6 +721,7 @@ final class BridgeDress {
      * logs: felling a tree beside it, here or from the next chunk, follows logs and would take a log post with it.
      */
     private boolean buildBooth(RoadTerrain terrain,Route route,Booth booth,RoadMaterials palette) {
+        if (framed()) return buildFramedBooth(terrain,route,booth,palette);
         boolean ew=route.eastWest(),placed=false;
         int f=booth.floor(),s=booth.side();
         var board=planks(palette).defaultBlockState();
@@ -410,13 +734,13 @@ final class BridgeDress {
                 var pos=new BlockPos(p.x(),f+h,p.z());
                 var old=terrain.level.getBlockState(pos);
                 if (old.is(BlockTags.LOGS)) Trees.fell(terrain,pos);
-                else if (!old.isAir() && !old.hasBlockEntity() && (RoadBlocks.canClear(old) || RoadBlocks.naturalGround(old)))
+                else if (!old.isAir() && !RoadCompat.hasBlockEntity(old) && (RoadBlocks.canClear(old) || RoadBlocks.naturalGround(old)))
                     terrain.level.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
             }
             terrain.put(p,f,board,palette);
             for (int d=1;d<=BOOTH_FOOTING;d++) {
                 var below=terrain.level.getBlockState(new BlockPos(p.x(),f-d,p.z()));
-                if (below.hasBlockEntity() || RoadApi.solid(below) && below.getFluidState().isEmpty()) break;
+                if (RoadCompat.hasBlockEntity(below) || RoadApi.solid(below) && below.getFluidState().isEmpty()) break;
                 terrain.put(p,f-d,Blocks.COBBLESTONE.defaultBlockState(),palette);
             }
             boolean corner=(a==0 || a==BOOTH_ROWS-1) && (b==0 || b==BOOTH_DEPTH-1);
@@ -446,7 +770,95 @@ final class BridgeDress {
                 terrain.put(p,f+4,stair(stairs(palette),RoadBlocks.direction(!ew,up),false),palette);
             }
             if (inside && terrain.materials.usesLanterns())
-                terrain.put(p,f+3,Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING,true),palette);
+                terrain.put(p,f+3,Blocks.LANTERN.defaultBlockState().setValue(BlockStateProperties.HANGING,true),palette);
+        }
+        return placed;
+    }
+
+    /**
+     * A small watch hut with a shallow canopy. A full log ties the posts over the open door.
+     */
+    private boolean buildFramedBooth(RoadTerrain terrain,Route route,Booth booth,RoadMaterials palette) {
+        boolean ew=route.eastWest(),placed=false;
+        int f=booth.floor(),s=booth.side();
+        BlockState board=planks(palette).defaultBlockState(),siding=siding(palette).defaultBlockState();
+        var plinth=(palette.supports(Blocks.STONE_BRICKS)?Blocks.STONE_BRICKS:Blocks.COBBLESTONE).defaultBlockState();
+        var along=RoadBlocks.axis(ew);
+        Direction out=RoadBlocks.direction(!ew,s),in=out.getOpposite();
+        BlockState window=palette.supports(Blocks.GLASS_PANE)?Blocks.GLASS_PANE.defaultBlockState()
+                .setValue(prop(RoadBlocks.direction(ew,-1)),true).setValue(prop(RoadBlocks.direction(ew,1)),true):null;
+        boolean lanterns=terrain.materials.usesLanterns();
+        Block chain=BlockIds.first("minecraft:iron_chain","minecraft:chain");
+        int gable=roll(salt+19,0,0,2)==0?0:BOOTH_ROWS-1;
+        for (int a=-1;a<=BOOTH_ROWS;a++) for (int b=-1;b<=BOOTH_DEPTH;b++) {
+            Point p=boothPoint(route,booth,a,b);
+            if (!terrain.owns(p)) continue;
+            boolean body=a>=0 && a<BOOTH_ROWS && b>=0 && b<BOOTH_DEPTH;
+            if (body) {
+                placed=true;
+                for (int h=1;h<=6;h++) {
+                    var pos=new BlockPos(p.x(),f+h,p.z());
+                    var old=terrain.level.getBlockState(pos);
+                    if (old.is(BlockTags.LOGS)) Trees.fell(terrain,pos);
+                    else if (!old.isAir() && !RoadCompat.hasBlockEntity(old) && (RoadBlocks.canClear(old) || RoadBlocks.naturalGround(old)))
+                        terrain.level.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
+                }
+                terrain.put(p,f,board,palette);
+                for (int d=1;d<=BOOTH_FOOTING;d++) {
+                    var below=terrain.level.getBlockState(new BlockPos(p.x(),f-d,p.z()));
+                    if (RoadCompat.hasBlockEntity(below) || RoadApi.solid(below) && below.getFluidState().isEmpty()) break;
+                    terrain.put(p,f-d,Blocks.COBBLESTONE.defaultBlockState(),palette);
+                }
+                boolean corner=(a==0 || a==BOOTH_ROWS-1) && (b==0 || b==BOOTH_DEPTH-1);
+                boolean door=b==0 && a==1,inside=a==1 && b==1;
+                if (inside) {
+                    if (lanterns && chain!=null) {
+                        terrain.put(p,f+4,chain.defaultBlockState(),palette);
+                        terrain.put(p,f+3,HANGING_LANTERN,palette);
+                    }
+                } else if (corner) {
+                    terrain.put(p,f+1,plinth,palette);
+                    for (int h=2;h<=4;h++) terrain.put(p,f+h,log(frameLog(palette),Direction.Axis.Y),palette);
+                } else {
+                    if (!door) terrain.put(p,f+1,plinth,palette);
+                    boolean glazed=b==BOOTH_DEPTH-1 || a==gable && b==1;
+                    if (!door) for (int h=2;h<=3;h++) {
+                        BlockState state=siding;
+                        if (h==2 && glazed) state=window!=null && b==BOOTH_DEPTH-1?window
+                                :fence(palette).defaultBlockState().setValue(prop(RoadBlocks.direction(ew,-1)),b==BOOTH_DEPTH-1)
+                                .setValue(prop(RoadBlocks.direction(ew,1)),b==BOOTH_DEPTH-1)
+                                .setValue(prop(RoadBlocks.direction(!ew,-1)),b!=BOOTH_DEPTH-1)
+                                .setValue(prop(RoadBlocks.direction(!ew,1)),b!=BOOTH_DEPTH-1);
+                        terrain.put(p,f+h,state,palette);
+                    }
+                    if (door) terrain.put(p,f+3,log(frameLog(palette),along),palette);
+                    terrain.put(p,f+4,log(frameLog(palette),b==1?RoadBlocks.axis(!ew):along),palette);
+                }
+            }
+            // The front canopy shades the door. The exposed beam ends face the two gables.
+            if (b==-1 || b==BOOTH_DEPTH) {
+                Direction toWall=b<0?out:in;
+                set(terrain,p,f+4,b<0 && a==1?log(frameLog(palette),along):slabOf(frameSlab(palette),SlabType.TOP),palette);
+                if (a==0 || a==BOOTH_ROWS-1) set(terrain,p,f+3,stair(frameStairs(palette),toWall,true),palette);
+                if (b<0 && a==1 && lanterns) set(terrain,p,f+3,HANGING_LANTERN,palette);
+            } else if (b==1) {
+                if (!body) set(terrain,p,f+4,log(frameLog(palette),along),palette);
+                set(terrain,p,f+5,framePlanks(palette).defaultBlockState(),palette);
+                set(terrain,p,f+6,slabOf(frameSlab(palette),SlabType.BOTTOM),palette);
+            } else {
+                Block tile=body?wood(palette,sidingWood().stairs(),Blocks.SPRUCE_STAIRS):frameStairs(palette);
+                set(terrain,p,f+5,stair(tile,b==0?out:in,false),palette);
+            }
+            // Behind the back window: a sill, a pot of flowers on it and a shutter each side.
+            if (b==BOOTH_DEPTH && a==1) {
+                set(terrain,p,f+1,stair(frameStairs(palette),in,true),palette);
+                if (lanterns) set(terrain,p,f+2,Blocks.POTTED_POPPY.defaultBlockState(),palette);
+            }
+            if (b==BOOTH_DEPTH && (a==0 || a==BOOTH_ROWS-1)) {
+                Block shutter=frameDetail(palette,Blocks.SPRUCE_TRAPDOOR,Blocks.DARK_OAK_TRAPDOOR);
+                if (shutter!=null) set(terrain,p,f+2,shutter.defaultBlockState().setValue(TrapDoorBlock.FACING,out)
+                        .setValue(TrapDoorBlock.OPEN,true),palette);
+            }
         }
         return placed;
     }
@@ -456,8 +868,9 @@ final class BridgeDress {
     /** Builds the parts of the dress that stand off the deck in this chunk: eaves, stepping stones and the booth. */
     boolean fittings(RoadTerrain terrain,Route route,List<Route> routes,RoadMaterials palette) {
         boolean placed=false;
-        if (kind==Kind.COVERED) placed|=eaves(terrain,route,palette);
+        if (kind==Kind.COVERED) placed|=framed()?framedFittings(terrain,route,palette):eaves(terrain,route,palette);
         if (kind==Kind.FORD) placed|=stones(terrain,route);
+        if (kind==Kind.FORD && framed()) placed|=markers(terrain,route);
         if (booth) {
             var at=site(terrain,route);
             if (at!=null && ownsPart(terrain,route,at) && !inVillage(terrain,route,at)) placed|=buildBooth(terrain,route,at,palette);

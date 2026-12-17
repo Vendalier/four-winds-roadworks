@@ -13,6 +13,7 @@ import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -78,7 +79,7 @@ public final class RoadClearance {
 
     private static BlockPos position(ChunkAccess chunk,int key) {
         var pos=chunk.getPos();
-        return new BlockPos(pos.getBlockX(key&15),RoadGame.minY(chunk)+(key>>>8),pos.getBlockZ((key>>>4)&15));
+        return new BlockPos(RoadCompat.blockX(pos,key&15),RoadGame.minY(chunk)+(key>>>8),RoadCompat.blockZ(pos,(key>>>4)&15));
     }
 
     void save(WorldGenRegion level,RoadsideStop stop) {
@@ -94,7 +95,7 @@ public final class RoadClearance {
         tag.putByteArray("headrooms",headrooms.toByteArray());
         if (stop!=null) tag.put("stop",stop.save());
         if (!sites.isEmpty()) tag.put("sites",sites);
-        var c=level.getCenter();
+        var c=RoadCompat.center(level);
         RoadData.PENDING.set(level.getChunk(RoadGame.chunkX(c),RoadGame.chunkZ(c)),tag);
     }
 
@@ -132,15 +133,32 @@ public final class RoadClearance {
                 .map(tag->RoadApi.readBlock(level,(CompoundTag)tag)).toList();
         int[] rows=RoadGame.intsOf(data,"lanes");
         byte[] headrooms=RoadGame.bytesOf(data,"headrooms");
+        ArrayList<BlockPos> canopy=null;
         for (int i=0;i+2<rows.length;i+=3) {
             var floor=position(chunk,rows[i]<0?~rows[i]:rows[i]);
             restore(chunk,floor,palette.get(rows[i+1]));
             int headroom=i/3<headrooms.length?headrooms[i/3]:rows[i]<0?4:6;
+            // A neighbouring feature may have grown a tree after the road was built. Clear only
+            // the matching continuation of a trunk we actually cut, never across a tunnel roof.
+            if (rows[i]>=0) {
+                var top=floor.above(headroom);
+                trimGrowth(chunk,top);
+                if (top.getY()+2<RoadGame.maxY(chunk)) {
+                    var leaf=top.above();
+                    var state=chunk.getBlockState(leaf);
+                    if (!state.isAir() && looseLeaf(state)) {
+                        if (canopy==null) canopy=new ArrayList<>();
+                        canopy.add(leaf);
+                    }
+                }
+            }
             for (int h=1;h<=headroom;h++) {
                 var goal=h==1 && rows[i+2]>0 ? palette.get(rows[i+2]-1) : Blocks.AIR.defaultBlockState();
                 restore(chunk,floor.above(h),goal);
             }
         }
+        // A neighbour in the next lane can still be holding a leaf up until its clearance is restored.
+        if (canopy!=null) for (var pos:canopy) clearLooseLeaves(chunk,pos);
         // TFC's forest soil patches cross chunk borders. Match the undisturbed layer below the
         // original surface only after all neighbouring decorators have had their turn.
         int[] finishes=RoadGame.intsOf(data,"soilFinishes");
@@ -151,7 +169,7 @@ public final class RoadClearance {
             String currentSoil=RoadMaterials.soil(now);
             if (now!=placed && (currentSoil==null || RoadMaterials.withSoil(placed,currentSoil).getBlock()!=now.getBlock())) continue;
             int sampleY=finishes[i+1];
-            String soil=sampleY<RoadGame.minY(chunk)?null:RoadMaterials.soil(chunk.getBlockState(floor.atY(sampleY)));
+            String soil=sampleY<RoadGame.minY(chunk)?null:RoadMaterials.soil(chunk.getBlockState(RoadCompat.atY(floor,sampleY)));
             boolean dark="mollisol".equals(soil) || "andisol".equals(soil);
             var finish=RoadMaterials.withSoil(dark?palette.get(finishes[i+3]):placed,soil==null?RoadVersion.DEFAULT_SOIL:soil);
             if (now!=finish) RoadGame.setBlock(chunk,floor,finish);
@@ -165,7 +183,7 @@ public final class RoadClearance {
             if (!chunk.getBlockState(bed).isFaceSturdy(level,bed,Direction.UP)) continue;
             var cover=chunk.getBlockState(floor.above());
             var high=chunk.getBlockState(floor.above(2));
-            if (cover.hasBlockEntity() || high.hasBlockEntity() || !cover.getFluidState().isEmpty() || !high.isAir()
+            if (RoadCompat.hasBlockEntity(cover) || RoadCompat.hasBlockEntity(high) || !cover.getFluidState().isEmpty() || !high.isAir()
                     || !cover.isAir() && (!RoadBlocks.canClear(cover) || !cover.getCollisionShape(level,floor.above()).isEmpty())) continue;
             if (!cover.isAir()) RoadGame.setBlock(chunk,floor.above(),Blocks.AIR.defaultBlockState());
             var tread=RoadMaterials.withSoil(palette.get(trails[i+1]),RoadMaterials.soil(chunk.getBlockState(floor)));
@@ -185,9 +203,64 @@ public final class RoadClearance {
         RoadGame.markUnsaved(chunk);
     }
 
+    // The last pass can leave a small, detached patch one row above a rider's clearance.
+    // Leaf distances may be stale until the first tick. Require air on every exposed face in this chunk.
+    private static void clearLooseLeaves(ChunkAccess chunk,BlockPos start) {
+        var first=chunk.getBlockState(start);
+        if (first.isAir() || !looseLeaf(first)) return;
+        var patch=new ArrayList<BlockPos>(4);
+        patch.add(start);
+        for (int i=0;i<patch.size();i++) {
+            var p=patch.get(i);
+            int x=p.getX()&15,z=p.getZ()&15;
+            if (x==0 || x==15 || z==0 || z==15) return;
+            for (var direction:Direction.values()) {
+                var next=p.relative(direction);
+                var state=chunk.getBlockState(next);
+                if (state.isAir() || patch.contains(next)) continue;
+                if (next.getY()!=start.getY() || patch.size()==4 || state.getBlock()!=first.getBlock() || !looseLeaf(state)) return;
+                patch.add(next);
+            }
+        }
+        for (var p:patch) RoadGame.setBlock(chunk,p,Blocks.AIR.defaultBlockState());
+    }
+
+    private static boolean looseLeaf(BlockState state) {
+        return state.is(BlockTags.LEAVES) && state.hasProperty(LeavesBlock.DISTANCE)
+                && state.hasProperty(LeavesBlock.PERSISTENT) && !state.getValue(LeavesBlock.PERSISTENT)
+                && state.getFluidState().isEmpty() && !RoadCompat.hasBlockEntity(state) && RoadBlocks.canClear(state);
+    }
+
+    private static void trimGrowth(ChunkAccess chunk,BlockPos top) {
+        var base=chunk.getBlockState(top);
+        if (base.isAir() || Trees.dressed(base) || RoadCompat.hasBlockEntity(base) || !RoadBlocks.canClear(base) || !base.getFluidState().isEmpty()) return;
+        boolean log=base.is(BlockTags.LOGS);
+        if (!log && !RoadApi.plant(base)) return;
+        if (log && (!chunk.getBlockState(top.below()).is(base.getBlock()) || !upright(base))) return;
+        int length=0;
+        // Stop at a branch, a roof or the build limit. Leave a tall or ambiguous column intact.
+        for (int h=1;h<=48;h++) {
+            var pos=top.above(h);
+            var state=chunk.getBlockState(pos);
+            if (state.getBlock()!=base.getBlock()) {
+                if (!state.isAir() && !state.is(BlockTags.LEAVES)) return;
+                break;
+            }
+            if (h==48 || RoadCompat.hasBlockEntity(state) || log && !upright(state)
+                    || !state.getFluidState().isEmpty() || !RoadBlocks.canClear(state)) return;
+            length=h;
+        }
+        for (int h=1;h<=length;h++) RoadGame.setBlock(chunk,top.above(h),Blocks.AIR.defaultBlockState());
+    }
+
+    private static boolean upright(BlockState state) {
+        var axis=net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS;
+        return state.hasProperty(axis) && state.getValue(axis)==Direction.Axis.Y;
+    }
+
     private static void restore(ChunkAccess chunk,BlockPos pos,BlockState goal) {
         var now=chunk.getBlockState(pos);
-        if (now!=goal && !now.hasBlockEntity() && (RoadBlocks.canClear(now) || RoadBlocks.naturalGround(now)
+        if (now!=goal && !RoadCompat.hasBlockEntity(now) && !Trees.dressed(now) && (RoadBlocks.canClear(now) || RoadBlocks.naturalGround(now)
                 || now.getBlock() instanceof LiquidBlock && RoadBlocks.water(now))) {
             RoadGame.setBlock(chunk,pos,goal);
         }

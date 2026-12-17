@@ -33,6 +33,7 @@ final class RoadTools {
     private static final Map<RoadGrade,Integer> DURABILITY = Map.of(RoadGrade.TRACK, 768, RoadGrade.LANE, 2048,
             RoadGrade.ROAD, 3072, RoadGrade.HIGHWAY, 6144);
     static PavingPack pack;
+    private static Item signpost;
 
     /**
      * The game rule {@code generateFourWindsRoads}: false builds no road in the chunks generated from then on. It is on
@@ -80,6 +81,8 @@ final class RoadTools {
                 RAMMERS.put(grade, rammer);
                 sink.accept(name, rammer);
             }
+            signpost = new SignpostItem(ToolApi.itemProperties("signpost").stacksTo(16));
+            sink.accept("signpost", signpost);
         }
         ToolApi.register(registry, sink);
     }
@@ -88,6 +91,7 @@ final class RoadTools {
     static List<Item> tabItems() {
         var out = new java.util.ArrayList<Item>(RAMMERS.values());
         out.add(pack);
+        out.add(signpost);
         out.addAll(MATERIALS.values());
         return out;
     }
@@ -95,6 +99,8 @@ final class RoadTools {
     static LaidRoadBlock surface(RoadGrade grade) { return SURFACES.get(grade); }
     static LaidRoadSlab slab(RoadGrade grade) { return SLABS.get(grade); }
     static RammerItem rammer(RoadGrade grade) { return RAMMERS.get(grade); }
+    /** The signpost a player sets up (see {@link PlayerSignposts}); null before the items are registered. */
+    static Item signpost() { return signpost; }
     /** The paving block a grade's road is laid with. */
     static Item material(RoadGrade grade) { return MATERIALS.get(grade.material); }
     static Block anySurface() { return SURFACES.get(RoadGrade.TRACK); }
@@ -106,10 +112,15 @@ final class RoadTools {
         if (RammerCheck.ENABLED) RammerCheck.run(server);
     }
 
-    static void serverTick(MinecraftServer server) { RoadLaying.tick(server); }
+    static void serverTick(MinecraftServer server) {
+        RoadLaying.tick(server);
+        RoadTraders.tick(server);
+    }
 
     static void serverStopped() {
+        RoadNetwork.flushDumps();
         RoadLaying.clear();
+        RoadTraders.clear();
         RammerSwitch.unload();
         RoadBases.endOfTick();
         RammerLog.close();

@@ -19,7 +19,11 @@
       "dev.fourwinds.roads.FourWinds"
     ],
     "client": [
-      "dev.fourwinds.roads.client.WaypostModels"
+      "dev.fourwinds.roads.client.WaypostModels",
+      "dev.fourwinds.roads.client.SettingsFabric"
+    ],
+    "modmenu": [
+      "dev.fourwinds.roads.client.SettingsModMenu"
     ]
   },
   "mixins": [

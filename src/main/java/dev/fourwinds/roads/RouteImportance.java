@@ -21,7 +21,7 @@ enum RouteImportance {
 
     /** The crossroads grid: one crossroads in every square of this many blocks ({@code Places.MACRO}). */
     static final int GRID=640;
-    /** Percent of the grid's rows, and of its columns, that carry an imperial highway. */
+    /** Percent of the grid's rows, and of its columns, that carry an imperial highway, unless the world says. */
     static final int IMPERIAL_SHARE=22;
     private static final long IMPERIAL_ROWS=0x1e7a11ab0c0ffeeL, IMPERIAL_COLUMNS=0x2c01dd5eedL;
 
@@ -47,16 +47,19 @@ enum RouteImportance {
      * imperial, so the highway runs on through crossroads after crossroads. Decided from the positions of the places
      * at the two ends alone.
      */
-    static boolean imperial(long seed,RouteChain road) {
+    static boolean imperial(long seed,RouteChain road) { return imperial(seed,road,IMPERIAL_SHARE); }
+
+    /** The same with the world's share of imperial rows and columns ({@link RoadConfig#IMPERIAL_SHARE}). */
+    static boolean imperial(long seed,RouteChain road,int share) {
         if (road.tier()!=Route.Tier.TRUNK || of(road)!=MAIN) return false;
         var a=road.head().target();
         var b=road.tail().target();
         int dx=Math.abs(b.x()-a.x()),dz=Math.abs(b.z()-a.z());
         if (dx>=dz) {
             int row=Math.floorDiv(a.z(),GRID);
-            return row==Math.floorDiv(b.z(),GRID) && roll(seed^IMPERIAL_ROWS,row,0,100)<IMPERIAL_SHARE;
+            return row==Math.floorDiv(b.z(),GRID) && roll(seed^IMPERIAL_ROWS,row,0,100)<share;
         }
         int column=Math.floorDiv(a.x(),GRID);
-        return column==Math.floorDiv(b.x(),GRID) && roll(seed^IMPERIAL_COLUMNS,0,column,100)<IMPERIAL_SHARE;
+        return column==Math.floorDiv(b.x(),GRID) && roll(seed^IMPERIAL_COLUMNS,0,column,100)<share;
     }
 }

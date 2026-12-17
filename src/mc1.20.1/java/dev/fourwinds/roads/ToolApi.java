@@ -122,6 +122,23 @@ final class ToolApi {
 
     static void reply(CommandSourceStack source, Component text, boolean broadcast) { source.sendSuccess(() -> text, broadcast); }
 
+    /** Text that shows more when the pointer rests on it. */
+    static Component hover(net.minecraft.network.chat.MutableComponent text, Component more) {
+        return text.withStyle(style -> style.withHoverEvent(new net.minecraft.network.chat.HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, more)));
+    }
+
+    /** Red text back to whoever ran a command. */
+    static void fail(CommandSourceStack source, Component text) { source.sendFailure(text); }
+
+    /** Text in square brackets, green, that puts a command in the chat box (or runs it) when clicked. */
+    static Component click(net.minecraft.network.chat.MutableComponent text, String command, boolean run, Component hover) {
+        return net.minecraft.network.chat.ComponentUtils.wrapInSquareBrackets(text).withStyle(style -> style
+                .withColor(net.minecraft.ChatFormatting.GREEN)
+                .withClickEvent(new net.minecraft.network.chat.ClickEvent(run ? net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND
+                        : net.minecraft.network.chat.ClickEvent.Action.SUGGEST_COMMAND, command))
+                .withHoverEvent(new net.minecraft.network.chat.HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, hover)));
+    }
+
     // ---- saved data and chunk data ---------------------------------------------------------------------------
 
     /** Whether an operator turned the rammers off in this world. */
@@ -158,5 +175,53 @@ final class ToolApi {
     static Block blockById(String id) {
         var location = ResourceLocation.tryParse(id);
         return location == null ? Blocks.AIR : BuiltInRegistries.BLOCK.getOptional(location).orElse(Blocks.AIR);
+    }
+
+    // ---- wandering traders ------------------------------------------------------------------------------------
+
+    static boolean traderSpawning(ServerLevel level) {
+        return level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DO_TRADER_SPAWNING);
+    }
+
+    /** A wandering trader and his two llamas at a road spot, heading for {@code wander}, gone after two days as the game's own. */
+    static boolean spawnTrader(ServerLevel level, net.minecraft.core.BlockPos at, net.minecraft.core.BlockPos wander) {
+        var trader = TraderTypes.WANDERING_TRADER.spawn(level, at, net.minecraft.world.entity.MobSpawnType.EVENT);
+        if (trader == null) return false;
+        trader.setDespawnDelay(48000);
+        trader.setWanderTarget(wander);
+        for (int i = 0; i < 2; i++) {
+            var llama = TraderTypes.TRADER_LLAMA.spawn(level, at, net.minecraft.world.entity.MobSpawnType.EVENT);
+            if (llama != null) llama.setLeashedTo(trader, true);
+        }
+        return true;
+    }
+
+    // ---- road maps --------------------------------------------------------------------------------------------
+
+    /** A new locked map round x, z, named, its data registered with the level. */
+    static RoadMaps.Made roadMap(ServerLevel level, int x, int z, int scale, Component name) {
+        int id = level.getFreeMapId();
+        var data = net.minecraft.world.level.saveddata.maps.MapItemSavedData.createFresh(x, z, (byte) scale, false, false, level.dimension()).locked();
+        level.setMapData(net.minecraft.world.item.MapItem.makeKey(id), data);
+        var stack = new ItemStack(net.minecraft.world.item.Items.FILLED_MAP);
+        stack.getOrCreateTag().putInt("map", id);
+        stack.setHoverName(name);
+        return new RoadMaps.Made(stack, data);
+    }
+
+    /** The roads were drawn on the map: keep it, and send it again to anyone holding it. */
+    static void mapPainted(net.minecraft.world.level.saveddata.maps.MapItemSavedData data) {
+        // Changing a corner and putting it back marks the whole map changed for every player who carries it.
+        for (int[] corner : new int[][]{{0, 0}, {127, 127}}) {
+            int i = corner[0] + corner[1] * 128;
+            byte colour = data.colors[i];
+            data.setColor(corner[0], corner[1], (byte) (colour ^ 1));
+            data.setColor(corner[0], corner[1], colour);
+        }
+        data.setDirty();
+    }
+
+    static net.minecraft.world.item.trading.MerchantOffer mapOffer(int emeralds, ItemStack map, int uses, int xp) {
+        return new net.minecraft.world.item.trading.MerchantOffer(new ItemStack(net.minecraft.world.item.Items.EMERALD, emeralds), map, uses, xp, 0.2f);
     }
 }

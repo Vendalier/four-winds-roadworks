@@ -65,16 +65,16 @@ record RegionCharacter(int ax,int az,boolean classic,Wood fence,Wood otherFence,
         ANDESITE, TUFF, DIORITE, COBBLED_DEEPSLATE, GRANITE;
 
         /** The rough kerb of a paved row. */
-        Block block() { return switch (this) { case ANDESITE -> Blocks.ANDESITE; case TUFF -> Blocks.TUFF; case DIORITE -> Blocks.DIORITE;
-            case COBBLED_DEEPSLATE -> Blocks.COBBLED_DEEPSLATE; case GRANITE -> Blocks.GRANITE; }; }
+        Block block() { return switch (this) { case ANDESITE -> Blocks.ANDESITE; case TUFF -> RoadCompat.TUFF; case DIORITE -> Blocks.DIORITE;
+            case COBBLED_DEEPSLATE -> RoadCompat.COBBLED_DEEPSLATE; case GRANITE -> Blocks.GRANITE; }; }
 
         /** The smooth kerb of dressed stone beside a bridge. Polished tuff only exists from 1.21 on. */
         Block dressed() {
             return switch (this) {
                 case ANDESITE -> Blocks.POLISHED_ANDESITE;
-                case TUFF -> BlockIds.or("minecraft:polished_tuff",Blocks.TUFF);
+                case TUFF -> BlockIds.or("minecraft:polished_tuff",RoadCompat.TUFF);
                 case DIORITE -> Blocks.POLISHED_DIORITE;
-                case COBBLED_DEEPSLATE -> Blocks.POLISHED_DEEPSLATE;
+                case COBBLED_DEEPSLATE -> RoadCompat.POLISHED_DEEPSLATE;
                 case GRANITE -> Blocks.POLISHED_GRANITE;
             };
         }

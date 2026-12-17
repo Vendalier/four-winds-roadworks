@@ -147,15 +147,15 @@ final class RoadVerges {
         int t=route.along(p),offset=rows.survey.offset(p),side=Integer.signum(offset);
         if (!rows.ditched(t,offset)) return null;
         var state=ground.state();
-        if (!RoadBlocks.softVerge(state) || state.is(BlockTags.SAND) || state.hasBlockEntity()) return null;
+        if (!RoadBlocks.softVerge(state) || state.is(BlockTags.SAND) || RoadCompat.hasBlockEntity(state)) return null;
         var level=terrain.level;
         var top=new BlockPos(p.x(),ground.y(),p.z());
         var bottom=level.getBlockState(top.below());
         var bed=level.getBlockState(top.below(2));
-        if (!RoadBlocks.naturalGround(bottom) || bottom.hasBlockEntity() || !bottom.isFaceSturdy(level,top.below(),Direction.UP)
+        if (!RoadBlocks.naturalGround(bottom) || RoadCompat.hasBlockEntity(bottom) || !bottom.isFaceSturdy(level,top.below(),Direction.UP)
                 || !bed.isFaceSturdy(level,top.below(2),Direction.UP)) return null;
         var above=level.getBlockState(top.above());
-        if (!above.isAir() && (above.hasBlockEntity() || above.is(BlockTags.LOGS) || above.is(BlockTags.LEAVES)
+        if (!above.isAir() && (RoadCompat.hasBlockEntity(above) || above.is(BlockTags.LOGS) || above.is(BlockTags.LEAVES)
                 || !RoadBlocks.canClear(above))) return null;
         // Water beside it: read in this chunk only. A neighbour may or may not have decorated yet (a spring, a
         // waterlogged block), so a column there counts by the plan alone, which already keeps ditches off wet rows.

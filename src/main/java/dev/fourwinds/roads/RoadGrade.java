@@ -1,7 +1,7 @@
 package dev.fourwinds.roads;
 
 import java.util.Locale;
-import net.minecraft.tags.TagKey;
+import net.minecraft.tags.*; // on demand: 1.16.5 has its own TagKey, see ports/README.md
 import net.minecraft.world.item.Item;
 
 /**

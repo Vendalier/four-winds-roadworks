@@ -12,8 +12,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.*; // on demand: 1.16.5 has its own Logger, see ports/README.md
 
 /**
  * The speed bonus on the roads ({@code roadSpeedBonus}): walking on a road's carriageway, or riding an animal along
@@ -51,7 +50,7 @@ public final class RoadPace {
     private LivingEntity quickened;
     private ServerLevel probedLevel;
     private long probed=Long.MIN_VALUE;
-    private boolean probedTread;
+    private boolean probedTread, ownPace;
     private double loggedX,loggedZ;
     private int loggedTicks;
     private long loggedAt;
@@ -90,7 +89,7 @@ public final class RoadPace {
             grace=0;
             streak=0;
         }
-        LivingEntity target=able && bonus>0 && streak>=ENTRY && grace>0?walker:null;
+        LivingEntity target=able && !ownPace && bonus>0 && streak>=ENTRY && grace>0?walker:null;
         // Another mod or a command may have cleared the walker's modifiers; put the bonus back.
         if (target!=quickened || target!=null && RoadPaceApi.bonus(target)!=bonus) {
             if (quickened!=null && quickened!=target) RoadPaceApi.unboost(quickened);
@@ -160,7 +159,10 @@ public final class RoadPace {
         if (level==probedLevel && key==probed) return probedTread;
         probedLevel=level;
         probed=key;
-        return probedTread=tread(level,x,y,z);
+        probedTread=tread(level,x,y,z);
+        // RnR supplies its own speed effect. The tile still counts towards travel advancements.
+        ownPace=probedTread && RoadApi.blockId(level.getBlockState(new BlockPos(x,y,z)).getBlock()).getNamespace().equals("rnr");
+        return probedTread;
     }
 
     /** True when the block at x, y, z is the floor of a road tile this mod laid. */
@@ -173,6 +175,23 @@ public final class RoadPace {
         return Arrays.binarySearch(floors,((y-bottom)<<8) | ((z&15)<<4) | (x&15))>=0;
     }
 
+    /**
+     * The floors of the road tiles this mod laid in a loaded chunk, as block positions packed with
+     * {@link BlockPos#asLong}; empty when the chunk is not loaded or holds none.
+     */
+    static long[] floors(ServerLevel level,int chunkX,int chunkZ) {
+        ChunkAccess chunk=level.getChunkSource().getChunkNow(chunkX,chunkZ);
+        if (chunk==null || !RoadData.TREAD.has(chunk)) return new long[0];
+        int[] packed=RoadGame.intsOf(RoadData.TREAD.get(chunk),FLOORS);
+        int bottom=RoadGame.minY(level);
+        long[] out=new long[packed.length];
+        for (int i=0;i<packed.length;i++) {
+            int p=packed[i];
+            out[i]=BlockPos.asLong(chunkX*16+(p&15),(p>>8)+bottom,chunkZ*16+((p>>4)&15));
+        }
+        return out;
+    }
+
     private static final String FLOORS="floors";
 
     /**
@@ -183,7 +202,7 @@ public final class RoadPace {
      */
     static void record(WorldGenRegion level,int[] treads) {
         if (treads.length==0) return;
-        var c=level.getCenter();
+        var c=RoadCompat.center(level);
         ChunkAccess chunk=level.getChunk(RoadGame.chunkX(c),RoadGame.chunkZ(c));
         int[] floors=treads.clone();
         int n=floors.length;
@@ -201,8 +220,8 @@ public final class RoadPace {
      */
     public static float fieldOfViewFactor(Player player) {
         double bonus=RoadPaceApi.bonus(player);
-        float walking=player.getAbilities().getWalkingSpeed();
-        if (bonus<=0 || walking==0 || player.isScoping()) return 1;
+        float walking=RoadCompat.walkingSpeed(player);
+        if (bonus<=0 || walking==0 || RoadCompat.scoping(player)) return 1;
         // The game widens the view by (speed / walking speed + 1) / 2.
         double speed=player.getAttributeValue(Attributes.MOVEMENT_SPEED);
         double with=(speed/walking+1)/2,without=(speed/(1+bonus)/walking+1)/2;

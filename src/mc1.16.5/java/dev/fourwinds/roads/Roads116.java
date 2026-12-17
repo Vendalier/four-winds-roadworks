@@ -36,6 +36,10 @@ import net.minecraft.world.level.material.Material;
 import org.apache.logging.log4j.LogManager;
 import static dev.fourwinds.roads.RoadLayout.*;
 
+/**
+ * The generator of 0.6.1 and older on 1.16.5, kept for the worlds made with it ({@link Generation116}), and the two
+ * moments in a chunk's making where either generator works: after the game's own decoration, and before lighting.
+ */
 public final class Roads116 implements LegacyRoads.Land {
     public interface Pending {
         CompoundTag fourwinds$getSurvey();
@@ -54,6 +58,8 @@ public final class Roads116 implements LegacyRoads.Land {
     private final Survey chart;
     private final List<int[]> protectedPieces = new ArrayList<>();
     private final List<Point> destinations = new ArrayList<>();
+    // The floor of the road built in this chunk, kept for the speed bonus and for rammers; see RoadPace.
+    private final List<Integer> treads = new ArrayList<>();
     private final int minX, minZ;
 
     private Roads116(WorldGenRegion region, ChunkGenerator generator, CompoundTag survey) {
@@ -73,7 +79,10 @@ public final class Roads116 implements LegacyRoads.Land {
     // The feature neighbourhood still contains distant settlement starts. Keep their coordinates
     // until lighting, when trees from neighbouring chunks have finished growing across the lane.
     public static void survey(WorldGenRegion region) {
-        if (region.getLevel().dimension() != Level.OVERWORLD || !RoadTools.generate(region.getLevel())) return;
+        if (region.getLevel().dimension() != Level.OVERWORLD) return;
+        if (!Generation116.classic(region.getLevel())) { RoadFeature.place(region); return; }
+        WorldSettings.explored(region.getLevel(), region.getCenterX(), region.getCenterZ());
+        if (!RoadConfig.ROADS.get() || !RoadFeature.allowed.test(region.getLevel())) return;
         // An error here would fail the whole chunk, so a road that cannot be built is left out instead.
         try { look(region); }
         catch (RuntimeException | LinkageError e) { failed(e); }
@@ -120,6 +129,7 @@ public final class Roads116 implements LegacyRoads.Land {
 
     public static void beforeLight(ServerLevel level, ChunkGenerator generator, List<ChunkAccess> chunks) {
         ChunkAccess owner = chunks.get(chunks.size() / 2);
+        if (level.dimension() == Level.OVERWORLD && !Generation116.classic(level)) { RoadClearance.beforeLighting(level, owner); return; }
         if (level.dimension() != Level.OVERWORLD || !(owner instanceof ProtoChunk) || owner instanceof ImposterProtoChunk
                 || owner.getStatus().isOrAfter(ChunkStatus.LIGHT)) return;
         Pending pending = (Pending)owner;
@@ -127,7 +137,10 @@ public final class Roads116 implements LegacyRoads.Land {
         if (data == null) return;
         WorldGenRegion region = new WorldGenRegion(level, chunks);
         Roads116 work = new Roads116(region, generator, data);
-        try { work.chart.roads.generate(work, work.minX, work.minZ); }
+        try {
+            work.chart.roads.generate(work, work.minX, work.minZ);
+            RoadPace.record(region, work.treads.stream().mapToInt(Integer::intValue).toArray());
+        }
         catch (RuntimeException | LinkageError e) { failed(e); }
         pending.fourwinds$setSurvey(null);
         owner.setUnsaved(true);
@@ -187,8 +200,7 @@ public final class Roads116 implements LegacyRoads.Land {
         // The floor of the road is kept with the chunk: a rammer leaves it as it is.
         switch (mat) {
             case STONE: case DRESSED: case WORN: case COBBLE: case GRAVEL: case PATH: case EARTH:
-                if (x >> 4 == region.getCenterX() && z >> 4 == region.getCenterZ())
-                    RoadChunks.floor(region.getChunk(x >> 4, z >> 4), x, y, z);
+                if (x >> 4 == region.getCenterX() && z >> 4 == region.getCenterZ()) treads.add(y << 8 | (z & 15) << 4 | x & 15);
                 break;
             default:
         }

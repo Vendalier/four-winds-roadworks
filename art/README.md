@@ -7,3 +7,7 @@ The 512 × 512 cover is the project avatar on CurseForge and the logo in the REA
 For another Grodion's mod, keep the same frame and pearl background, and let a model from the new mod lean out of it in the same way.
 
 The in-game icon is a separate 64 × 64 picture. It shows the oak waypost over a compass set into oxblood leather. The [original](four-winds.ora) opens in Krita or GIMP. The dial, boards, post, lettering, shadow, binding and fittings can each be edited separately. Its [transparent brass frame](cover-frame.png) has clipped corners and the enamel G plate. Export the [in-game PNG](../src/main/resources/four-winds.png) at native size.
+
+## Art inside the mod
+
+The [Blockbench models](../models/README.md) share the [waypost texture](../src/main/resources/assets/fourwindsroadworks/textures/block/waypost.png). The [rammer and paving icons](../src/main/resources/assets/fourwindsroadworks/textures/item) are separate from the model export.

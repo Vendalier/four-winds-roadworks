@@ -7,8 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.*; // on demand: 1.16.5 has its own Logger, see ports/README.md
 
 /**
  * {@code logs/fourwinds-rammers.log}: a line for every stretch of road a rammer laid, who laid it, where, and how many
@@ -17,7 +16,7 @@ import org.slf4j.LoggerFactory;
  * road goes through the loader's break and place checks for the player, as if they had done it by hand ({@link ToolLoader}).
  */
 final class RammerLog {
-    static final RoadConfig.Flag LOG = RoadConfig.flag("roadToolLog", true,
+    static final RoadConfig.Flag LOG = RoadConfig.flag("roadToolLog", RoadConfig.NOW, RoadConfig.ADVANCED, true,
             "Writes logs/fourwinds-rammers.log: a line for every stretch of road a rammer lays (who, where, how many "
           + "blocks were dug and banked) and for every /fourwinds rammers command. false writes nothing.");
     private static final Logger LOGGER = LoggerFactory.getLogger("Four Winds Roadworks");

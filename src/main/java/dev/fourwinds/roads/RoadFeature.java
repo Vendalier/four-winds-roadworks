@@ -24,8 +24,10 @@ final class RoadFeature {
 
     static boolean place(WorldGenLevel world) {
         if (!(world instanceof WorldGenRegion level) || level.getLevel().dimension()!=Level.OVERWORLD) return false;
+        var chunk=RoadCompat.center(level);
+        // Before any setting is read: from now on, this land keeps the settings it is built with.
+        WorldSettings.explored(level.getLevel(),RoadGame.chunkX(chunk),RoadGame.chunkZ(chunk));
         if (!RoadConfig.ROADS.get() || !allowed.test(level.getLevel())) return false;
-        var chunk=level.getCenter();
         // An error here would fail the whole chunk, so a road that cannot be built is left out instead.
         try { return build(level,chunk); }
         catch (RuntimeException | LinkageError e) {
@@ -42,7 +44,7 @@ final class RoadFeature {
         // Most of the world lies off the roads. Such a chunk costs one lookup.
         if (routes.isEmpty()) return false;
         var terrain=new RoadTerrain(level,network);
-        Point middle=new Point(chunk.getMiddleBlockX(),chunk.getMiddleBlockZ());
+        Point middle=new Point(RoadCompat.midX(chunk),RoadCompat.midZ(chunk));
         var signs=Signpost.near(terrain,routes,middle);
         var trails=routes.stream().filter(route->pixieEnd(route,middle)!=null).toList();
         var roadside=new RoadsideFurniture(terrain,routes,signs);
@@ -57,7 +59,8 @@ final class RoadFeature {
             if (cell!=null) { cells.add(cell); continue; }
             BridgeWorks.cutwater(terrain,routes,p);
             var wall=RoadVerges.wall(terrain,routes,p);
-            if (wall!=null) walls.add(wall);
+            // A signpost takes the place of a retaining wall beside the road edge.
+            if (wall!=null && signs.stream().noneMatch(sign->sign.p().equals(p))) walls.add(wall);
             if (signs.stream().anyMatch(sign->sign.p().distanceTo(p)<=1)) continue;
             var shoulder=RoadVerges.shoulder(terrain,routes,p);
             if (shoulder!=null) shoulders.add(shoulder);
@@ -106,7 +109,7 @@ final class RoadFeature {
                 int ground=terrain.surveyed(p);
                 if (!Column.wet(ground)) {
                     var pos=new BlockPos(p.x(),Column.top(ground),p.z());
-                    var material=offset==0?Blocks.DIRT_PATH:Blocks.COARSE_DIRT;
+                    var material=offset==0?RoadCompat.DIRT_PATH:Blocks.COARSE_DIRT;
                     terrain.clearance.trail(terrain.level,pos,terrain.materials.state(material.defaultBlockState()));
                 }
             }

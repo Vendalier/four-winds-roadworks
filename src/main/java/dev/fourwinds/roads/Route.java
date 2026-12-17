@@ -127,6 +127,21 @@ final class Route implements Path {
         return elevations[i]+(elevations[i+1]-elevations[i])*f;
     }
 
+    /**
+     * Rows {@code from} to {@code to} of this route as a leg of another road ({@link RoadForks}). Every row keeps its
+     * centre, and the planned grade keeps its stations, with one more at each cut end.
+     */
+    Route cut(int from,int to,int id,Terminal first,Terminal last,RouteChain chain) {
+        int[] c=Arrays.copyOfRange(centers,from-start,to-start+1);
+        int n=0;
+        int[] s=new int[stations.length+2],e=new int[stations.length+2];
+        s[n]=from; e[n++]=elevation(from);
+        for (int i=0;i<stations.length;i++)
+            if (stations[i]>from && stations[i]<to) { s[n]=stations[i]; e[n++]=elevations[i]; }
+        if (to>from) { s[n]=to; e[n++]=elevation(to); }
+        return new Route(id,tier,eastWest,from,c,Arrays.copyOf(s,n),Arrays.copyOf(e,n),first,last,chain);
+    }
+
     /** True when a point lies within {@code margin} blocks of the route's bounding box. */
     boolean near(int x,int z,int margin) {
         return x>=minX-margin && x<=maxX+margin && z>=minZ-margin && z<=maxZ+margin;

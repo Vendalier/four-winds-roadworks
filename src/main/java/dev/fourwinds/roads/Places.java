@@ -2,6 +2,7 @@ package dev.fourwinds.roads;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import dev.fourwinds.roads.mixin.StreetTemplateAccess;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -9,15 +10,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
+import net.minecraft.core.*; // on demand: 1.16.5 has its own Holder, see ports/README.md
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.*; // on demand: 1.16.5 has its own TagKey, see ports/README.md
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
-import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
-import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import static dev.fourwinds.roads.RoadLayout.*;
 
 /**
@@ -39,6 +43,9 @@ final class Places {
     static final int CELL=512;
     // A crossroads stands in every MACRO square of open country, so the trunk roads reach right across the land.
     private static final int MACRO=640, WAYPOINT_CLEARANCE=300, SPAWN_CLEARANCE=200;
+    // How far a place's centre may lie from the cell or square it is made for: a crossroads moves up to 256 blocks
+    // onto dry ground (the last ring of its search), a structure's centre lies within its 256-block reach of its start.
+    private static final int AT_REACH=256;
 
     private final WorldRef world;
     private final long seed;
@@ -50,16 +57,45 @@ final class Places {
     private final Cache<Long,Optional<Hub>> waypoints=CacheBuilder.newBuilder().maximumSize(4096).build();
     private final Cache<Hub,Layout> layouts=CacheBuilder.newBuilder().maximumSize(1024).build();
     private final Cache<Long,List<Hub>> ruinSites=CacheBuilder.newBuilder().maximumSize(4096).build();
+    // Percent of the open country's squares that get a crossroads ({@link RoadConfig#CROSSROADS_SHARE}).
+    private final int crossroadsShare;
+    // The world's choice of places: structures left out and added ({@link RoadConfig#PLACES_OFF}, PLACES_EXTRA).
+    private volatile Choice choice;
 
-    Places(ServerLevel level,GroundSurvey ground) {
+    // The crossroads a player put down in the preview ({@link PlanEdits}), as places of the network.
+    private final List<Hub> nodes;
+
+    Places(ServerLevel level,GroundSurvey ground) { this(level,ground,List.of()); }
+
+    Places(ServerLevel level,GroundSurvey ground,List<Point> nodes) {
         world=new WorldRef(level);
         seed=level.getSeed();
         sea=level.getSeaLevel();
         this.ground=ground;
+        crossroadsShare=RoadConfig.CROSSROADS_SHARE.get();
         Point target;
         try { var at=RoadGame.spawnTarget(level); target=new Point(at.getX(),at.getZ()); }
         catch (RuntimeException e) { target=new Point(0,0); }
         spawn=target;
+        var made=new ArrayList<Hub>();
+        for (Point p:nodes) made.add(node(seed,p));
+        this.nodes=List.copyOf(made);
+    }
+
+    /** A crossroads put down by a player: a place like the crossroads of open country, keyed by the seed and its spot. */
+    static Hub node(long seed,Point p) {
+        long key=mix(mix(seed^0x6e6f6465L^p.x())*31+p.z());
+        return new Hub(key,Kind.WAYPOINT,p,"crossing",new ChunkPos(p.x()>>4,p.z()>>4),null);
+    }
+
+    /** The place whose centre is exactly here, a ruin included; null when none. */
+    Hub at(Point p) {
+        // A place is listed under the cell or square it is made for, and its centre can lie outside it: a structure's
+        // centre away from its start chunk, a crossroads moved onto dry ground (the one by the spawn often is, the
+        // spawn lies near the corner of four squares). So look around the point as far as either can move.
+        for (Hub h:hubs(p,AT_REACH)) if (h.center().equals(p)) return h;
+        for (Hub h:ruins(p,AT_REACH)) if (h.center().equals(p)) return h;
+        return null;
     }
 
     // A well-mixed 64-bit hash, so keys built from nearby cells never collide in practice.
@@ -86,6 +122,7 @@ final class Places {
                 var w=waypoint(mx,mz);
                 if (w.isPresent() && distance2(w.get().center(),around)<=r2) result.add(w.get());
             }
+        for (Hub n:nodes) if (distance2(n.center(),around)<=r2) result.add(n);
         return result;
     }
 
@@ -112,6 +149,101 @@ final class Places {
         return !(Column.wet(surface) && at.getY()<top-1) && at.getY()>=top-BURIED;
     }
 
+    // ---- the world's choice of places ----------------------------------------------------------------------
+
+    /** A place added in the settings: a structure or a #tag, joined like a village or reached by a track. */
+    record Extra(String entry,boolean landmark) {}
+
+    /**
+     * The places a world's settings leave out and add. Read from the settings when first needed: the keys shape the
+     * network, so they never change while a world has explored land.
+     */
+    record Choice(Set<String> offIds,Set<String> offMods,List<Extra> extra) {
+        boolean off(String id) {
+            int colon=id.indexOf(':');
+            return offIds.contains(id) || colon>0 && offMods.contains(id.substring(0,colon));
+        }
+    }
+
+    /** The entries of a list setting: separated by commas, blanks left out. */
+    static List<String> entries(String text) {
+        var out=new ArrayList<String>();
+        for (String part:text.split(",")) { String p=part.trim(); if (!p.isEmpty()) out.add(p); }
+        return out;
+    }
+
+    /** An entry of {@link RoadConfig#PLACES_EXTRA}: {@code village=<id>}, {@code landmark=<id>} or the id alone. */
+    static Extra extra(String entry) {
+        String e=entry.trim();
+        if (e.startsWith("village=")) return new Extra(e.substring(8).trim(),false);
+        if (e.startsWith("landmark=")) return new Extra(e.substring(9).trim(),true);
+        return new Extra(e,true);
+    }
+
+    private Choice choice(Registry<?> registry) {
+        var known=choice;
+        if (known!=null) return known;
+        synchronized (this) {
+            if (choice!=null) return choice;
+            var ids=new HashSet<String>();
+            var mods=new HashSet<String>();
+            for (String entry:entries(RoadConfig.PLACES_OFF.get())) {
+                if (entry.startsWith("#") || entry.contains(":")) {
+                    var found=named(registry,entry);
+                    if (found.isEmpty()) RoadConfig.warnOnce("off "+entry,"placesOff names "+entry+", which this world does not have; it is left out.");
+                    for (var h:found) h.unwrapKey().map(RoadGame::keyId).ifPresent(k->ids.add(k.toString()));
+                } else mods.add(entry);
+            }
+            var extra=new ArrayList<Extra>();
+            for (String entry:entries(RoadConfig.PLACES_EXTRA.get())) {
+                var e=extra(entry);
+                if (named(registry,e.entry()).isEmpty())
+                    RoadConfig.warnOnce("extra "+entry,"placesExtra names "+e.entry()+", which this world does not have; it is left out.");
+                else extra.add(e);
+            }
+            choice=new Choice(Set.copyOf(ids),Set.copyOf(mods),List.copyOf(extra));
+            return choice;
+        }
+    }
+
+    /**
+     * The structures of the world an entry names: one structure by its id ({@code minecraft:igloo}, a bare path meaning
+     * {@code minecraft:}), or every structure in a tag written {@code #id}. Empty when the world has none.
+     */
+    @SuppressWarnings({"unchecked","rawtypes"})
+    static <T> List<Holder<T>> named(Registry<T> registry,String entry) {
+        var out=new ArrayList<Holder<T>>();
+        String text=entry.trim();
+        boolean tag=text.startsWith("#");
+        if (tag) text=text.substring(1);
+        int colon=text.indexOf(':');
+        String namespace=colon<0?"minecraft":text.substring(0,colon),path=text.substring(colon+1);
+        try {
+            var id=RoadGame.id(namespace,path);
+            if (id==null) return out;
+            var type=(ResourceKey)RoadApi.STRUCTURE;
+            if (tag) {
+                var set=RoadApi.tag(registry,TagKey.create(type,id));
+                // A HolderSet from 1.18.2 on, a list of holders on 1.16.5: both are lists to walk.
+                if (set.isPresent()) for (Object h:(Iterable<?>)set.get()) out.add((Holder<T>)h);
+            } else {
+                var h=RoadApi.holder(registry,ResourceKey.create(type,id));
+                if (h!=null && h.value()!=null) out.add(h);
+            }
+        } catch (RuntimeException e) {
+            // No such structure, or not a valid id: nothing named.
+        }
+        return out;
+    }
+
+    /** Every structure in a tag of the registry; empty when the world has no such tag. */
+    static <T> List<Holder<T>> members(Registry<T> registry,TagKey<T> tag) {
+        var out=new ArrayList<Holder<T>>();
+        var set=RoadApi.tag(registry,tag);
+        if (set.isPresent()) for (var h:set.get()) out.add(h);
+        return out;
+    }
+
     // The structures that may start in one CELL square.
     private List<Hub> predict(int cx,int cz) {
         var level=world.get();
@@ -121,9 +253,22 @@ final class Places {
         int size=CELL/16,minX=cx*size,minZ=cz*size;
         var claimed=new HashSet<Long>();
         boolean mods=RoadConfig.MOD_PLACES.get();
+        var chosen=choice(registry);
         // The places of 0.4.0 claim their start chunks first, so a structure of another mod never takes one of theirs.
-        var sources=mods?List.of(VillageAccess.DESTINATIONS,VillageAccess.LANDMARKS,VillageAccess.MOD_DESTINATIONS,VillageAccess.MOD_LANDMARKS)
-                :List.of(VillageAccess.DESTINATIONS,VillageAccess.LANDMARKS);
+        // The places a world's settings add come last.
+        var groups=new ArrayList<>(List.of(members(registry,VillageAccess.DESTINATIONS),members(registry,VillageAccess.LANDMARKS)));
+        var landmarks=new ArrayList<>(List.of(false,true));
+        if (mods) {
+            groups.add(members(registry,VillageAccess.MOD_DESTINATIONS));
+            landmarks.add(false);
+            groups.add(members(registry,VillageAccess.MOD_LANDMARKS));
+            landmarks.add(true);
+        }
+        int added=groups.size();
+        for (var e:chosen.extra()) {
+            groups.add(named(registry,e.entry()));
+            landmarks.add(e.landmark());
+        }
         var replaced=new HashSet<String>();
         if (mods) {
             var present=new HashSet<String>();
@@ -132,25 +277,23 @@ final class Places {
             });
             REPLACED.forEach((vanilla,replacement)->{ if (present.contains(replacement)) replaced.add(vanilla); });
         }
-        for (var source:sources) {
-            boolean landmark=source==VillageAccess.LANDMARKS || source==VillageAccess.MOD_LANDMARKS;
-            var tag=RoadApi.tag(registry,source);
-            if (tag.isEmpty()) continue;
-            for (var target:tag.get()) {
+        for (int g=0;g<groups.size();g++) {
+            boolean landmark=landmarks.get(g),extra=g>=added;
+            for (var target:groups.get(g)) {
                 var id=target.unwrapKey().map(RoadGame::keyId).orElse(null);
-                if (id!=null && replaced.contains(id.toString())) continue;
-                boolean modded=mods && id!=null && !"minecraft".equals(id.getNamespace()) && !PIXIES.equals(id);
+                if (id!=null && (replaced.contains(id.toString()) || chosen.off(id.toString()))) continue;
+                boolean modded=(mods || extra) && id!=null && !"minecraft".equals(id.getNamespace()) && !PIXIES.equals(id);
                 for (var placement:VillageAccess.placementsOf(level,target)) {
-                    if (!(placement instanceof RandomSpreadStructurePlacement spread)) continue;
-                    int step=spread.spacing();
+                    int step=RoadCompat.spacing(placement);
+                    if (step<=0) continue;
                     for (int x=Math.floorDiv(minX,step)*step;x<minX+size;x+=step)
                         for (int z=Math.floorDiv(minZ,step)*step;z<minZ+size;z+=step) {
-                            ChunkPos pos=VillageAccess.potential(spread,seed,x,z);
+                            ChunkPos pos=RoadCompat.potential(placement,seed,x,z);
                             int px=RoadGame.chunkX(pos),pz=RoadGame.chunkZ(pos);
                             if (px<minX || px>=minX+size || pz<minZ || pz>=minZ+size) continue;
                             long chunk=RoadGame.chunkKey(pos);
                             if (claimed.contains(chunk) || !VillageAccess.isStart(level,placement,pos)) continue;
-                            int y=Column.top(ground.estimate(pos.getMiddleBlockX(),pos.getMiddleBlockZ()));
+                            int y=Column.top(ground.estimate(RoadCompat.midX(pos),RoadCompat.midZ(pos)));
                             BlockPos at;
                             // Only a structure whose biome fits is located, and none of its pieces are assembled yet.
                             try { at=HeightMemo.during(()->VillageAccess.locate(level,target,pos,y)); }
@@ -160,7 +303,7 @@ final class Places {
                             long key=mix(mix(seed^chunk)^(id==null?0:id.hashCode()));
                             boolean pixies=PIXIES.equals(id);
                             // Ice and Fire grows this piece after placement. Its street always starts at (7,7) of the start chunk.
-                            var center=pixies?new Point(pos.getBlockX(7),pos.getBlockZ(7)):new Point(at.getX(),at.getZ());
+                            var center=pixies?new Point(RoadCompat.blockX(pos,7),RoadCompat.blockZ(pos,7)):new Point(at.getX(),at.getZ());
                             Kind kind=pixies?Kind.PIXIES:landmark?Kind.LANDMARK:Kind.VILLAGE;
                             String label=pixies?"pixies":landmark?(id==null?"landmark":id.getPath()):"village";
                             // A landmark of another mod takes the name of its kind from the sign/ tags: a tavern, an outpost.
@@ -207,22 +350,24 @@ final class Places {
         int size=CELL/16,minX=cx*size,minZ=cz*size;
         var claimed=new HashSet<Long>();
         var sources=RoadConfig.MOD_PLACES.get()?List.of(VillageAccess.RUINS,VillageAccess.MOD_RUINS):List.of(VillageAccess.RUINS);
+        var chosen=choice(registry);
         for (var source:sources) {
             var tag=RoadApi.tag(registry,source);
             if (tag.isEmpty()) continue;
             for (var target:tag.get()) {
                 var id=target.unwrapKey().map(RoadGame::keyId).orElse(null);
+                if (id!=null && chosen.off(id.toString())) continue;
                 for (var placement:VillageAccess.placementsOf(level,target)) {
-                    if (!(placement instanceof RandomSpreadStructurePlacement spread)) continue;
-                    int step=spread.spacing();
+                    int step=RoadCompat.spacing(placement);
+                    if (step<=0) continue;
                     for (int x=Math.floorDiv(minX,step)*step;x<minX+size;x+=step)
                         for (int z=Math.floorDiv(minZ,step)*step;z<minZ+size;z+=step) {
-                            ChunkPos pos=VillageAccess.potential(spread,seed,x,z);
+                            ChunkPos pos=RoadCompat.potential(placement,seed,x,z);
                             int px=RoadGame.chunkX(pos),pz=RoadGame.chunkZ(pos);
                             if (px<minX || px>=minX+size || pz<minZ || pz>=minZ+size) continue;
                             long chunk=RoadGame.chunkKey(pos);
                             if (claimed.contains(chunk) || !VillageAccess.isStart(level,placement,pos)) continue;
-                            int surface=ground.estimate(pos.getMiddleBlockX(),pos.getMiddleBlockZ());
+                            int surface=ground.estimate(RoadCompat.midX(pos),RoadCompat.midZ(pos));
                             if (Column.wet(surface)) continue;
                             int y=Column.top(surface);
                             BlockPos at;
@@ -240,6 +385,50 @@ final class Places {
         return List.copyOf(result);
     }
 
+    // Only the preview asks for these. Workers read the village pieces already assembled for the road planner.
+    private volatile Map<Hub,VillageStreets> streets;
+
+    void previewStreets(boolean enable) {
+        if (!enable) streets=null;
+        else if (streets==null) streets=new ConcurrentHashMap<>();
+    }
+
+    VillageStreets streets(Hub village) {
+        var current=streets;
+        return current==null?null:current.get(village);
+    }
+
+    // A street's bounding box includes gardens and empty banks. Use rotated path blocks instead, including
+    // the little stubs at house entrances. Sandstone is a road surface only in streets and the desert plaza.
+    private static VillageStreets streets(ServerLevel level,StructureStart start) {
+        var blocks=new ArrayList<Point>();
+        boolean center=true;
+        for (var piece:start.getPieces()) {
+            boolean street=RoadCompat.street(piece);
+            boolean plaza=center;
+            center=false;
+            if (!(piece instanceof PoolElementStructurePiece pool)
+                    || !(pool.getElement() instanceof StreetTemplateAccess single)) continue;
+            var template=VillageAccess.template(level,single);
+            var settings=new StructurePlaceSettings().setRotation(pool.getRotation());
+            var pos=pool.getPosition();
+            var materials=street?List.of(RoadCompat.DIRT_PATH,Blocks.SMOOTH_SANDSTONE,Blocks.TERRACOTTA,Blocks.JIGSAW)
+                    :plaza?List.of(RoadCompat.DIRT_PATH,Blocks.SMOOTH_SANDSTONE,Blocks.JIGSAW)
+                    :List.of(RoadCompat.DIRT_PATH,Blocks.JIGSAW);
+            for (var block:materials) for (var info:template.filterBlocks(pos,settings,block)) {
+                // Jigsaws in a junction are replaced by paving when the structure is placed.
+                if (block==Blocks.JIGSAW) {
+                    String state=VillageAccess.finalState(info);
+                    if (!state.equals("minecraft:dirt_path") && !state.equals("minecraft:grass_path")
+                            && !((street || plaza) && state.equals("minecraft:smooth_sandstone"))) continue;
+                }
+                var p=VillageAccess.position(info);
+                blocks.add(new Point(p.getX(),p.getZ()));
+            }
+        }
+        return new VillageStreets(blocks);
+    }
+
     /** The streets and buildings of a place, assembled the first time a road is planned to it. */
     Layout layout(Hub hub) {
         return Caches.once(layouts,hub,()->{
@@ -249,12 +438,22 @@ final class Places {
             if (hub.kind()==Kind.PIXIES) return new Layout(List.of(center),List.of(new RoadSection.Parcel(chunk.getMinBlockX()-16,
                     chunk.getMinBlockZ()-16,chunk.getMaxBlockX()+16,chunk.getMaxBlockZ()+16,Integer.MIN_VALUE/2,Integer.MAX_VALUE/2,false)));
             StructureStart start;
-            int y=Column.top(ground.estimate(chunk.getMiddleBlockX(),chunk.getMiddleBlockZ()));
+            int y=Column.top(ground.estimate(RoadCompat.midX(chunk),RoadCompat.midZ(chunk)));
             var level=world.get();
             try { start=HeightMemo.during(()->VillageAccess.predictAny(level,hub.structure(),chunk,y)); }
             catch (RuntimeException | LinkageError e) { RoadLog.failed("Laying out a "+hub.label(),e); start=null; }
             if (start==null || start.getPieces().isEmpty()) return new Layout(List.of(center),List.of());
-            return hub.kind()==Kind.VILLAGE?village(start,center):hub.kind()==Kind.RUIN?ruin(start):landmark(start);
+            if (hub.kind()!=Kind.VILLAGE) return hub.kind()==Kind.RUIN?ruin(start):landmark(start);
+            var paths=streets;
+            if (paths!=null) {
+                try {
+                    var view=streets(level,start);
+                    if (!view.rows.isEmpty()) paths.put(hub,view);
+                } catch (RuntimeException e) {
+                    RoadLog.failed("Mapping village paths",e);
+                }
+            }
+            return village(start,center);
         });
     }
 
@@ -262,38 +461,37 @@ final class Places {
         var doors=new ArrayList<Point>();
         var parcels=new ArrayList<RoadSection.Parcel>();
         for (var piece:start.getPieces()) {
-            BoundingBox box=piece.getBoundingBox();
-            boolean street=piece instanceof PoolElementStructurePiece pool
-                    && pool.getElement().getProjection()==StructureTemplatePool.Projection.TERRAIN_MATCHING;
+            BoundingBox box=RoadCompat.box(piece);
+            boolean street=RoadCompat.street(piece);
             if (street) {
                 int x=box.getCenter().getX(),z=box.getCenter().getZ();
-                if (box.getXSpan()>=box.getZSpan()) { doors.add(new Point(box.minX(),z)); doors.add(new Point(box.maxX(),z)); }
-                else { doors.add(new Point(x,box.minZ())); doors.add(new Point(x,box.maxZ())); }
+                if (box.getXSpan()>=box.getZSpan()) { doors.add(new Point(RoadCompat.minX(box),z)); doors.add(new Point(RoadCompat.maxX(box),z)); }
+                else { doors.add(new Point(x,RoadCompat.minZ(box))); doors.add(new Point(x,RoadCompat.maxZ(box))); }
             }
             if (box.getXSpan()>1 || box.getZSpan()>1)
-                parcels.add(new RoadSection.Parcel(box.minX(),box.minZ(),box.maxX(),box.maxZ(),box.minY(),box.maxY(),street));
+                parcels.add(new RoadSection.Parcel(RoadCompat.minX(box),RoadCompat.minZ(box),RoadCompat.maxX(box),RoadCompat.maxZ(box),RoadCompat.minY(box),RoadCompat.maxY(box),street));
         }
         if (doors.isEmpty()) doors.add(center);
         return new Layout(List.copyOf(doors),List.copyOf(parcels));
     }
 
     private static Layout landmark(StructureStart start) {
-        var box=BoundingBox.encapsulatingBoxes(start.getPieces().stream().map(p->p.getBoundingBox()).toList()).orElseThrow();
+        var box=RoadCompat.bounds(start);
         var center=new Point(box.getCenter().getX(),box.getCenter().getZ());
         // A track stops a couple of blocks short of the walls, at the middle of the nearest side.
-        var doors=List.of(new Point(box.minX()-3,center.z()),new Point(box.maxX()+3,center.z()),
-                new Point(center.x(),box.minZ()-3),new Point(center.x(),box.maxZ()+3));
-        return new Layout(doors,List.of(new RoadSection.Parcel(box.minX(),box.minZ(),box.maxX(),box.maxZ(),box.minY(),box.maxY(),false)));
+        var doors=List.of(new Point(RoadCompat.minX(box)-3,center.z()),new Point(RoadCompat.maxX(box)+3,center.z()),
+                new Point(center.x(),RoadCompat.minZ(box)-3),new Point(center.x(),RoadCompat.maxZ(box)+3));
+        return new Layout(doors,List.of(new RoadSection.Parcel(RoadCompat.minX(box),RoadCompat.minZ(box),RoadCompat.maxX(box),RoadCompat.maxZ(box),RoadCompat.minY(box),RoadCompat.maxY(box),false)));
     }
 
     // An old road leads to the remains that show above the ground: the first piece, which is the tower of trail ruins
     // or the portal itself, not the buried rooms and paths that spread round it.
     private static Layout ruin(StructureStart start) {
-        var box=start.getPieces().get(0).getBoundingBox();
+        var box=RoadCompat.box(start.getPieces().get(0));
         var center=new Point(box.getCenter().getX(),box.getCenter().getZ());
-        var doors=List.of(new Point(box.minX()-3,center.z()),new Point(box.maxX()+3,center.z()),
-                new Point(center.x(),box.minZ()-3),new Point(center.x(),box.maxZ()+3));
-        return new Layout(doors,List.of(new RoadSection.Parcel(box.minX(),box.minZ(),box.maxX(),box.maxZ(),box.minY(),box.maxY(),false)));
+        var doors=List.of(new Point(RoadCompat.minX(box)-3,center.z()),new Point(RoadCompat.maxX(box)+3,center.z()),
+                new Point(center.x(),RoadCompat.minZ(box)-3),new Point(center.x(),RoadCompat.maxZ(box)+3));
+        return new Layout(doors,List.of(new RoadSection.Parcel(RoadCompat.minX(box),RoadCompat.minZ(box),RoadCompat.maxX(box),RoadCompat.maxZ(box),RoadCompat.minY(box),RoadCompat.maxY(box),false)));
     }
 
     // Open country gets one crossroads in every MACRO square, unless a village is already close by.
@@ -304,6 +502,8 @@ final class Places {
             // The square holding the world spawn has its crossroads close to the spawn, so a new player starts near a road.
             boolean home=Math.floorDiv(spawn.x(),MACRO)==mx && Math.floorDiv(spawn.z(),MACRO)==mz;
             if (home) { x=spawn.x(); z=spawn.z(); }
+            // A sparser network leaves some squares without a crossroads, never the one by the spawn.
+            else if (crossroadsShare<100 && roll(salt^0x5ba12eL,mx,mz,100)>=crossroadsShare) return Optional.empty();
             var site=new Point(x,z);
             int clearance=home?SPAWN_CLEARANCE:WAYPOINT_CLEARANCE;
             long clear=(long)clearance*clearance;

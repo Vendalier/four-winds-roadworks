@@ -8,6 +8,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import static dev.fourwinds.roads.RoadLayout.*;
 
@@ -26,13 +28,19 @@ record RoadsideStop(Point front,int y,boolean eastWest,int side,boolean shelter,
     }
 
     private int half() { return WaysidePlan.half(shelter); }
+
+    /** True when the shelter is built as the building guide's framed shelter (the newBuildings setting). */
+    private boolean framed() { return shelter && RoadConfig.NEW_BUILDINGS.get(); }
+
+    /** The room over each row: the framed shelter caps its ridge a block higher. */
+    private int headroom(int v) { return WaysidePlan.headroom(shelter,v)+(framed() && v==3?1:0); }
     private int back() { return WaysidePlan.back(shelter); }
 
     static RoadsideStop find(RoadTerrain terrain,List<Route> routes) {
-        var chunk=terrain.level.getCenter();
+        var chunk=RoadCompat.center(terrain.level);
         for (Route road:routes) {
             if (road.width()<4) continue;
-            int mid=road.eastWest()?chunk.getMiddleBlockX():chunk.getMiddleBlockZ();
+            int mid=road.eastWest()?RoadCompat.midX(chunk):RoadCompat.midZ(chunk);
             int group=Math.floorDiv(mid,2*SPACING),t=stopStation(terrain.level.getSeed(),road,group);
             for (int candidate:new int[]{t,crossroads(terrain.level.getSeed(),road,true),crossroads(terrain.level.getSeed(),road,false)}) {
                 if ((mid>>4)!=(candidate>>4) || !road.contains(candidate)) continue;
@@ -77,11 +85,11 @@ record RoadsideStop(Point front,int y,boolean eastWest,int side,boolean shelter,
     // An inn may stand somewhere in this stretch; a shelter or steps here would crowd it. Inns can be switched off,
     // and TerraFirmaCraft worlds have none.
     private static boolean nearInn(long seed,boolean tfc,Route road,int t) {
-        if (tfc || !RoadConfig.INNS.get()) return false;
+        if (tfc) return false;
         var chain=road.chain();
         int[] inn=RoadSites.innWindow(seed,chain);
         int i=chain.index(road);
-        return inn!=null && i>=0 && Math.abs(chain.along(i,t)-inn[0])<=60;
+        return inn!=null && i>=0 && Math.abs(chain.along(i,t)-inn[0])<=60 && RoadSites.innOn(chain,inn[0]);
     }
 
     // In a desert or savanna a shelter is a caravan camp: the same footprint, an awning and a campfire.
@@ -90,7 +98,7 @@ record RoadsideStop(Point front,int y,boolean eastWest,int side,boolean shelter,
         var look=terrain.character(road);
         var style=look.style(t);
         if (SiteDump.wanted()) SiteDump.note("stop "+SiteDump.xz(front)+" shelter="+(shelter?1:0)+" "+style);
-        if (!shelter || !RoadConfig.CARAVAN_CAMPS.get() || !terrain.materials.usesLanterns()) return this;
+        if (!shelter || !terrain.materials.usesLanterns() || !RoadConfig.CARAVAN_CAMPS.near(front.x(),front.z(),24)) return this;
         if (style!=RoadStyle.DESERT && style!=RoadStyle.SAVANNA && style!=RoadStyle.BADLANDS) return this;
         int cloth=roll(terrain.level.getSeed()^0xc10755L,front.x(),front.z(),16);
         SiteDump.note("planned CAMP "+SiteDump.xz(front)+" y="+y);
@@ -163,9 +171,9 @@ record RoadsideStop(Point front,int y,boolean eastWest,int side,boolean shelter,
         var pos=new BlockPos.MutableBlockPos(p.x(),y,p.z());
         int top=y+headroom;
         for (int h=top;h>=y-1;h--) {
-            var state=chunk.getBlockState(pos.setY(h));
+            var state=chunk.getBlockState(RoadCompat.atY(pos, h));
             if (RoadBlocks.softCover(state)) continue;
-            if (h>y+1 || state.hasBlockEntity() || !state.getFluidState().isEmpty() || state.is(RoadBlocks.ICE) || state.is(BlockTags.ICE)
+            if (h>y+1 || RoadCompat.hasBlockEntity(state) || !state.getFluidState().isEmpty() || state.is(RoadBlocks.ICE) || state.is(BlockTags.ICE)
                     || !state.is(RoadBlocks.GROUND) || !state.isFaceSturdy(level,pos,Direction.UP)) break;
             var below=pos.below();
             var footing=chunk.getBlockState(below);
@@ -183,31 +191,63 @@ record RoadsideStop(Point front,int y,boolean eastWest,int side,boolean shelter,
             SiteDump.note((built?"built ":"skipped ")+"CAMP "+SiteDump.xz(front)+" y="+y);
             return built;
         }
+        // Late surface decoration can leave a stop one block below its verge.
+        // Fit to the actual ground, within the same chunk and the surveyed headroom.
         int half=half(),back=back();
-        // The last neighbouring tree has already grown. Validate before the first write.
+        boolean canLift=RoadConfig.NEW_BUILDINGS.get() && y+7<RoadGame.maxY(level);
+        int raised=0;
+        boolean thresholdHigh=false;
         for (int u=-half;u<=half;u++) for (int v=0;v<=back;v++) {
-            int h=ground(level,chunk,point(u,v),WaysidePlan.headroom(shelter,v));
-            if (h==Integer.MIN_VALUE) return false;
-        }
-        var stone=RoadMaterials.construction(RoadMaterials.isTfc(level),quarry);
-        for (int u=-half;u<=half;u++) for (int v=0;v<=back;v++) {
-            if (!WaysidePlan.floor(shelter,u,v)) continue;
             Point p=point(u,v);
-            for (int i=y+1;i<=y+WaysidePlan.headroom(shelter,v);i++) {
+            int h=ground(level,chunk,p,headroom(v));
+            if (h==Integer.MIN_VALUE) return false;
+            if (h<y) canLift=false;
+            if (h>y) {
+                raised++;
+                if (u==0 && v==0) thresholdHigh=true;
+            }
+            if (canLift) {
+                var above=chunk.getBlockState(new BlockPos(p.x(),y+headroom(v)+1,p.z()));
+                if (!RoadBlocks.softCover(above)) canLift=false;
+            }
+        }
+        if (canLift && WaysidePlan.lift(shelter,raised,thresholdHigh))
+            return new RoadsideStop(front,y+1,eastWest,side,shelter,quarry).place(level,chunk);
+        return place(level,chunk);
+    }
+
+    private boolean place(ServerLevel level,ChunkAccess chunk) {
+        int half=half(),back=back();
+        boolean tfc=RoadMaterials.isTfc(level);
+        var stone=RoadMaterials.construction(tfc,quarry);
+        boolean modern=RoadConfig.NEW_BUILDINGS.get();
+        for (int u=-half;u<=half;u++) for (int v=0;v<=back;v++) {
+            // Three blocks across under the eave, one worn path out to the verge.
+            if (!(modern?WaysidePlan.framedFloor(shelter,u,v):WaysidePlan.floor(shelter,u,v))) continue;
+            Point p=point(u,v);
+            for (int i=y+1;i<=y+headroom(v);i++) {
                 var pos=new BlockPos(p.x(),i,p.z());
                 if (!chunk.getBlockState(pos).isAir()) RoadGame.setBlock(chunk,pos,Blocks.AIR.defaultBlockState());
             }
             boolean base=WaysidePlan.footing(shelter,u,v) || !shelter && v==1;
             var soil=new BlockPos(p.x(),y,p.z());
             String local=RoadMaterials.soil(chunk.getBlockState(soil.below()));
-            var surface=stone.state((base?Blocks.COBBLESTONE:Blocks.DIRT_PATH).defaultBlockState());
+            // A dark path across black mollisol can look like an open pit.
+            // Use local paving under a TFC shelter and at the mounting block.
+            Block paving=base?Blocks.COBBLESTONE:modern && tfc?Blocks.STONE_BRICKS:RoadCompat.DIRT_PATH;
+            var surface=stone.state(paving.defaultBlockState());
             RoadGame.setBlock(chunk,soil,RoadMaterials.withSoil(surface,local));
+        }
+        if (framed()) {
+            drawFramed(chunk,stone,tfc);
+            return true;
         }
         Direction away=RoadBlocks.direction(!eastWest,side);
         WaysidePlan.draw(shelter,(u,v,h,piece)->{
             BlockState state=switch (piece) {
-                case BASE, STEP -> Blocks.COBBLESTONE.defaultBlockState();
-                case LOW_STEP -> Blocks.COBBLESTONE_SLAB.defaultBlockState();
+                case BASE -> Blocks.COBBLESTONE.defaultBlockState();
+                case STEP -> (RoadConfig.NEW_BUILDINGS.get()?Blocks.STONE_BRICKS:Blocks.COBBLESTONE).defaultBlockState();
+                case LOW_STEP -> (RoadConfig.NEW_BUILDINGS.get() && h>1?Blocks.STONE_BRICK_SLAB:Blocks.COBBLESTONE_SLAB).defaultBlockState();
                 case POST -> Blocks.SPRUCE_FENCE.defaultBlockState();
                 case TIE -> RoadBlocks.timber(RoadBlocks.axis(eastWest));
                 case CROSS_TIE -> RoadBlocks.timber(RoadBlocks.axis(!eastWest));
@@ -218,6 +258,69 @@ record RoadsideStop(Point front,int y,boolean eastWest,int side,boolean shelter,
             put(chunk,stone,u,v,h,state);
         });
         return true;
+    }
+
+    /**
+     * The shelter of the building guide, on the old footprint and plan: a frame of dark stripped logs on stone feet,
+     * tie beams whose ends run out past the posts with knee braces under them, king posts under a ridge of planks
+     * capped with a slab, a short hipped roof and a light eave over the seat, and a
+     * lantern on a chain from the ridge. Where TerraFirmaCraft has no binding for a block, the old one stands in.
+     */
+    private void drawFramed(ChunkAccess chunk,RoadMaterials stone,boolean tfc) {
+        Direction away=RoadBlocks.direction(!eastWest,side),toward=away.getOpposite();
+        Direction plusU=eastWest?Direction.EAST:Direction.SOUTH;
+        var alongU=RoadBlocks.axis(eastWest);
+        boolean lighter=!tfc && RoadConfig.styles() && RoadConfig.VERGE_DETAILS.near(front.x(),front.z(),8);
+        var upright=lighter?Blocks.STRIPPED_SPRUCE_LOG:Blocks.STRIPPED_DARK_OAK_LOG;
+        BlockState post=pick(stone,upright.defaultBlockState(),RoadBlocks.timber(Direction.Axis.Y));
+        BlockState tie=pick(stone,Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS,alongU),
+                RoadBlocks.timber(alongU));
+        BlockState cross=pick(stone,Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS,RoadBlocks.axis(!eastWest)),
+                RoadBlocks.timber(RoadBlocks.axis(!eastWest)));
+        BlockState stairs=pick(stone,Blocks.DARK_OAK_STAIRS.defaultBlockState(),Blocks.SPRUCE_STAIRS.defaultBlockState());
+        BlockState ridge=pick(stone,Blocks.DARK_OAK_PLANKS.defaultBlockState(),Blocks.SPRUCE_PLANKS.defaultBlockState());
+        BlockState cap=pick(stone,Blocks.DARK_OAK_SLAB.defaultBlockState(),Blocks.SPRUCE_SLAB.defaultBlockState());
+        BlockState foot=pick(stone,Blocks.STONE_BRICKS.defaultBlockState(),Blocks.COBBLESTONE.defaultBlockState());
+        for (int u=-3;u<=3;u++) {
+            // Low hipped ends, a short ridge and a thin lip leave the seat visible from the path.
+            BlockState tiles=Math.abs(u)==3?stairs:Blocks.SPRUCE_STAIRS.defaultBlockState();
+            put(chunk,stone,u,1,3,cap.setValue(SlabBlock.TYPE,SlabType.TOP));
+            put(chunk,stone,u,2,4,tiles.setValue(StairBlock.FACING,away));
+            if (Math.abs(u)==3)
+                put(chunk,stone,u,3,4,stairs.setValue(StairBlock.FACING,u<0?plusU:plusU.getOpposite()));
+            else {
+                put(chunk,stone,u,3,5,ridge);
+                put(chunk,stone,u,3,6,cap);
+            }
+            put(chunk,stone,u,4,4,tiles.setValue(StairBlock.FACING,toward));
+            put(chunk,stone,u,5,3,cap.setValue(SlabBlock.TYPE,SlabType.TOP));
+            for (int v=2;v<=4;v+=2) put(chunk,stone,u,v,3,tie);
+        }
+        for (int u=-2;u<=2;u+=4) {
+            Direction in=u<0?plusU:plusU.getOpposite();
+            for (int v=2;v<=4;v+=2) {
+                put(chunk,stone,u,v,1,foot);
+                put(chunk,stone,u,v,2,post);
+                // A knee brace outside the post, under the beam's end.
+                put(chunk,stone,u+(u<0?-1:1),v,2,stairs.setValue(StairBlock.FACING,in).setValue(StairBlock.HALF,Half.TOP));
+            }
+            put(chunk,stone,u,3,3,cross);
+            put(chunk,stone,u,3,4,post);
+        }
+        var seat=lighter?Blocks.OAK_STAIRS:Blocks.SPRUCE_STAIRS;
+        for (int u=-1;u<=1;u++) put(chunk,stone,u,4,1,seat.defaultBlockState().setValue(StairBlock.FACING,away));
+        if (!tfc && RoadConfig.ROAD_LIGHTS.near(front.x(),front.z(),8)) {
+            Block chain=BlockIds.first("minecraft:iron_chain","minecraft:chain");
+            if (chain!=null) {
+                put(chunk,stone,0,3,4,chain.defaultBlockState());
+                put(chunk,stone,0,3,3,RoadCompat.hangingLantern());
+            }
+        }
+    }
+
+    /** The framed block where this palette can place it, the shelter's old block where it cannot. */
+    private static BlockState pick(RoadMaterials stone,BlockState framed,BlockState old) {
+        return stone.supports(framed.getBlock())?framed:old;
     }
 
     private void put(ChunkAccess chunk,RoadMaterials stone,int u,int v,int h,BlockState state) {

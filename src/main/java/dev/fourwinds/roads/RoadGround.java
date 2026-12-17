@@ -2,7 +2,7 @@ package dev.fourwinds.roads;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.TagKey;
+import net.minecraft.tags.*; // on demand: 1.16.5 has its own TagKey, see ports/README.md
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -30,7 +30,7 @@ final class RoadGround {
 
     /** Ground this grade may dig out, bank up with, or turn into road. */
     static boolean workable(BlockState state, RoadGrade grade) {
-        if (state.hasBlockEntity() || state.is(NEVER)) return false;
+        if (RoadCompat.hasBlockEntity(state) || state.is(NEVER)) return false;
         return state.is(SOFT) || grade.rock && state.is(ROCK);
     }
 

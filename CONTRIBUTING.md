@@ -47,13 +47,34 @@ With release `0.3.0`, the loader displays `0.3.0+mc1.20.1` on Minecraft 1.20.1. 
 
 1. Update `modVersion` and [the changelog](CHANGELOG.md). Build every project in the [loader table](ports/README.md) from the same commit.
 2. Run `python tools/package_release.py` with Python 3.11 or later. It checks the packaged versions, licences, loader descriptors, mixins and assets. The JARs and `SHA256SUMS.txt` appear in `build/distributions/v<version>/`.
-3. Create a draft GitHub release for the tested commit, attach those files and review the list against the loader table. When publishing on CurseForge, upload each JAR separately for its own Minecraft version and loader. Fabric API is required on Fabric 1.16.5 and later. TerraFirmaCraft is optional on the builds listed in the table. On 1.18.2 and later, list as optional dependencies the structure and biome mods whose places or biomes the roads use, under each mod's project for that loader. The [project description](docs/curseforge.md), [512-pixel cover](art/four-winds-preview.png) and [gallery](docs/gallery) are ready to use on the project page.
+3. Go through [the checks before a release](#checks-before-a-release) with those JARs. Publish nothing until every build passes.
+4. Create a draft GitHub release for the tested commit, attach those files and review the list against the loader table. When publishing on CurseForge, upload each JAR separately for its own Minecraft version and loader. Fabric API is required on Fabric 1.16.5 and later. TerraFirmaCraft is optional on the builds listed in the table. On 1.18.2 and later, list as optional dependencies the structure and biome mods whose places or biomes the roads use, under each mod's project for that loader. The [project description](docs/curseforge.md), [512-pixel cover](art/four-winds-preview.png) and [gallery](docs/gallery) are ready to use on the project page.
+
+## Checks before a release
+
+Every published update, a patch included, goes through all of these checks, on every build in the [loader table](ports/README.md), one build after another. A change that looks like it touches one version can still break another, since most of the code is shared.
+
+1. **Build and unit checks.** Build every project from a clean tree. Each build runs `RoadLayoutCheck` and `RouteStabilityCheck`, and the roads checks for its version (`checkRoads`, and `checkNetwork` on 1.16.5). A failed check stops the release.
+2. **Packaging.** `python tools/package_release.py` must finish without errors.
+3. **Real servers.** Run `tools/check_servers.py` with `--rammers --walk` against the JARs of the last release:
+
+   ```sh
+   python tools/check_servers.py --servers path/to/servers --new build/distributions/v<version> --base path/to/v<last> --work path/to/check-<version> --rammers --walk --jdk 8=... --jdk 17=... --jdk 21=... --jdk 25=...
+   ```
+
+   It needs a clean server for each build, and one with TerraFirmaCraft for each build that supports it. It runs the rammer check on each server. It then makes a new world on seed 38473917 three times: without the mod, with the last release and with the new build. On each it times the spawn area and a 2.5-kilometre walk east, reads the log, and counts the road blocks and signposts in the walked chunks. Those chunks are loaded in full, so the same build gives the same count every time. Each result is `OK`, `WARN` or `FAIL`, and `report.md` sums them up.
+   - `FAIL` stops the release. It means the server did not start, a walk strip never loaded, the rammer check did not pass, or the mod logged an error that the last release did not.
+   - Explain each `WARN` in the pull request before you publish. The walk can be more than 15 % slower than the last release even after a second run. The number of road blocks on the walk can differ from the last release by more than 5 %. The walk can also find no roads at all. A different road count is only right in a release that is meant to change the roads, and the changelog must then say so.
+   - The class count shows which builds changed. A build of a frozen version, such as 1.12.2, must show no changed classes.
+4. **Same roads in old worlds.** A patch release must leave existing worlds as they were. On 1.18.2 and later, write a `-Dfourwinds.dumpNetwork` file on the same seed with the last release and with the new build; the two must be the same byte for byte.
+5. **Client.** When a change touches rendering, models, client mixins or translations, open a world on the oldest and the newest version of each loader. Look at a signpost, a rammer in hand and the rammer's overlay.
+6. **READMEs.** Do [the README check](#checking-the-readmes).
 
 ## Working on generation
 
 On 1.18.2 and later the code in [the roads package](src/main/java/dev/fourwinds/roads) works in four stages.
 
-**Choosing the roads.** `Places` predicts villages and landmarks from the seed's structure placements and puts a crossroads in every 640-block square of open country, close to the spawn in the square that holds it. `RoadNetwork` links each place to its natural neighbours, and a place cut off from all of them to the nearest one it can reach. `LinkPlanner` settles where a link leaves and arrives. A village road heading for a crossroads ends where it meets that crossroads' trunk road. `PlanningJobs` plans a tile's links side by side on a few low-priority threads. A link comes out the same whichever thread plans it.
+**Choosing the roads.** `Places` predicts villages and landmarks from the seed's structure placements and puts a crossroads in every 640-block square of open country, close to the spawn in the square that holds it. `RoadNetwork` links each place to its natural neighbours, and a place cut off from all of them to the nearest one it can reach. `LinkPlanner` settles where a link leaves and arrives. A village road heading for a crossroads ends where it meets that crossroads' trunk road. With `mergeRoads` enabled in the world settings a road that would run beside a greater road of the same place forks off it instead (`RoadForks`). A fork reads only the plans, so every chunk gets the same roads. `PlanningJobs` plans a tile's links side by side on a few low-priority threads. A link comes out the same whichever thread plans it.
 
 **Drawing a line.** `RoutePlanner` lays each link. `RouteSearch` runs an A* search on a 16-block lattice. A link longer than 256 blocks is first searched on a 64-block lattice, and the fine search keeps close to that rough line. Both searches read the ground sampled by `SearchGround`. Each block of road costs more the steeper it is, and water and the start of every bridge cost much more. `RouteLine` smooths the result, `RouteCrossings` keeps it off the shore and takes it square across rivers, and the line is cut into legs that each run along one axis. A link that would need a deep cutting or a high bank is not built.
 
@@ -61,7 +82,7 @@ On 1.18.2 and later the code in [the roads package](src/main/java/dev/fourwinds/
 
 **Building a chunk.** `RoadFeature` runs when a chunk is decorated. `RoadCell` decides what belongs on each tile, `RoadPaving` lays it, `BridgeWorks` builds bridges and viaducts, `RoadVerges` grades the banks, and `Signpost` sets the signs. `RoadFinish` sets the surface and width along each route, so the paving beside a bridge or crossroads drops by at most one grade every ten blocks. `RoadsideFurniture` plans the fences, walls, milestones and village gates, and `RoadsideStop` the shelters and mounting steps. `RoadTerrain` reads and changes the ground, and `RoadBlocks` says what kind of block something is. `RoadClearance` tidies the road before the chunk is lit, after the neighbours have placed their trees. It also keeps the generator's lakes off planned roads, so a road never depends on whether the lake beside it was placed first.
 
-[RoadLayoutCheck](src/test/java/dev/fourwinds/roads/RoadLayoutCheck.java) runs with every build. It exercises the route planner round lakes, hills and ridges, how the grade follows the ground, the lane surface, widths and bridge seats. The 1.16.5 and 1.12.2 builds keep the earlier grid from `RoadLayout` and `ports/legacy-common`, with checks of their own for its crossings, piers and harbours.
+[RoadLayoutCheck](src/test/java/dev/fourwinds/roads/RoadLayoutCheck.java) runs with every build. It exercises the route planner round lakes, hills and ridges, how the grade follows the ground, the lane surface, widths and bridge seats. The 1.12.2 builds keep the earlier grid from `RoadLayout` and `ports/legacy-common`, with checks of their own for its crossings, piers and harbours. The 1.16.5 builds run both sets of checks: they have the network for new worlds and the earlier grid for worlds made with 0.6.1 or older.
 
 A refactoring must leave the roads where they were. Compare a `-Dfourwinds.dumpNetwork` file and a generated area from before and after, on the same seed. [RouteStabilityCheck](src/test/java/dev/fourwinds/roads/RouteStabilityCheck.java) also plans a fixed set of links across made-up country with every build and fails when any of them changes. A patch release must keep it passing, because chunks explored before the update would no longer meet the new ones. A release that is allowed to move roads records the new fingerprint and says so in the changelog.
 
@@ -96,6 +117,6 @@ python tools/draw_map.py path/to/world map.png -1024 -1024 1024 1024 --jar ~/.gr
 
 ## Working on structures and art
 
-- [Waypost models](models/README.md) come from `tools/draw_waypost.py` and open in Blockbench.
+- [Waypost models](models/README.md) are edited in Blockbench. Run `python tools/export_waypost.py` to update the game models.
 - [The lighthouse drawing](tools/draw_lighthouse.py) generates the lighthouse of the 1.16.5 and 1.12.2 generators, with a TerraFirmaCraft Classic palette for 1.12.2. Run `python tools/draw_lighthouse.py` after editing the drawing and include the updated NBT templates. [Full in-game ports](schematics) are also available for use with a structure block.
 - [The cover frame](art/README.md) is shared by the Grodion's series.

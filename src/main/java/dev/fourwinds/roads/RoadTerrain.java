@@ -6,12 +6,12 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.Holder;
+import net.minecraft.core.*; // on demand: 1.16.5 has its own Holder, see ports/README.md
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.tags.TagKey;
+import net.minecraft.tags.*; // on demand: 1.16.5 has its own TagKey, see ports/README.md
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -22,7 +22,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
-import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.material.Fluid;
 import static dev.fourwinds.roads.RoadLayout.*;
 
@@ -58,13 +57,10 @@ final class RoadTerrain {
         this.network=network;
         groundSurvey=network.ground;
         materials = RoadMaterials.forChunk(level);
-        var chunk = level.getCenter();
+        var chunk = RoadCompat.center(level);
         var source=level.getLevel().getChunkSource();
         // Biome zoom can sample one quart beyond the FEATURES region on an outer shoreline column.
-        shoreBiomes=level.getBiomeManager().withDifferentSource((x,y,z)-> {
-            if (Math.abs((x>>2)-RoadGame.chunkX(chunk))<=1 && Math.abs((z>>2)-RoadGame.chunkZ(chunk))<=1) return level.getNoiseBiome(x,y,z);
-            return RoadGame.biome(source,x,y,z);
-        });
+        shoreBiomes=RoadCompat.shoreBiomes(level,chunk,source);
     }
 
     /** The route's own survey: crossings, grade and finish, shared by every chunk it passes. */
@@ -82,7 +78,7 @@ final class RoadTerrain {
 
     /** True for a point in the chunk being decorated. */
     boolean owns(Point p) {
-        var chunk=level.getCenter();
+        var chunk=RoadCompat.center(level);
         return (p.x()>>4)==RoadGame.chunkX(chunk) && (p.z()>>4)==RoadGame.chunkZ(chunk);
     }
 
@@ -98,12 +94,11 @@ final class RoadTerrain {
             var structures=RoadApi.registry(level.registryAccess(),RoadApi.STRUCTURE);
             return VillageAccess.inChunk(level,chunk).stream()
                 .flatMap(start -> {
-                    var holder = RoadApi.holder(structures,structures.getResourceKey(VillageAccess.type(start)).orElseThrow());
+                    var holder = RoadApi.holder(structures,RoadApi.key(structures,VillageAccess.type(start)).orElseThrow());
                     boolean village = holder.is(VillageAccess.DESTINATIONS);
                     boolean pixies = Places.PIXIES.equals(structures.getKey(VillageAccess.type(start)));
-                    return start.getPieces().stream().map(piece -> new ProtectedPiece(piece.getBoundingBox(),
-                            village && piece instanceof PoolElementStructurePiece pool
-                                && pool.getElement().getProjection() == StructureTemplatePool.Projection.TERRAIN_MATCHING,pixies));
+                    return start.getPieces().stream().map(piece -> new ProtectedPiece(RoadCompat.box(piece),
+                            village && RoadCompat.street(piece),pixies));
                 })
                 .filter(piece -> piece.box.intersects(chunk.getMinBlockX(), chunk.getMinBlockZ(),chunk.getMaxBlockX(),chunk.getMaxBlockZ()))
                 .toList();
@@ -122,7 +117,7 @@ final class RoadTerrain {
             BlockState state = level.getBlockState(pos);
             boolean ice = state.is(RoadBlocks.ICE);
             boolean water = RoadBlocks.water(state) || ice && waterUnderIce(pos);
-            if (water || ice || RoadBlocks.naturalGround(state) || state.is(Blocks.DIRT_PATH)) {
+            if (water || ice || RoadBlocks.naturalGround(state) || state.is(RoadCompat.DIRT_PATH)) {
                 int tide = level.getSeaLevel()-1;
                 // TFC tide pools can expose isolated boulders in otherwise submerged columns.
                 boolean shoal = !water && y >= tide && y <= tide+1 && unstableTidalShelf(p,tide);
@@ -165,7 +160,7 @@ final class RoadTerrain {
     }
 
     private boolean marine(BlockPos pos, BlockState water) {
-        var biome = shoreBiomes.getBiome(pos);
+        var biome = RoadCompat.biome(shoreBiomes,pos);
         if (biome.is(RoadBlocks.SEA)) return true;
         if (!biome.is(SHORE) && !water.getFluidState().is(SALT)) return false;
         int cx=pos.getX()>>4, cz=pos.getZ()>>4;
@@ -198,8 +193,8 @@ final class RoadTerrain {
         boolean logs=false,leaves=false;
         var pos=new BlockPos.MutableBlockPos(p.x(),ground.y(),p.z());
         for (int y=ground.y()+1;y<=Math.min(RoadGame.maxY(level)-1,Math.max(deck+6,ground.y()+15));y++) {
-            var block=level.getBlockState(pos.setY(y));
-            if (!RoadBlocks.canClear(block) || block.hasBlockEntity()) return false;
+            var block=level.getBlockState(RoadCompat.atY(pos, y));
+            if (!RoadBlocks.canClear(block) || RoadCompat.hasBlockEntity(block)) return false;
             logs|=block.is(BlockTags.LOGS);
             leaves|=block.is(BlockTags.LEAVES);
         }
@@ -210,7 +205,7 @@ final class RoadTerrain {
         for (ProtectedPiece piece : protection(p)) {
             if ((villageApproach || clearOfStreet) && piece.street || villageApproach && piece.pixies) continue;
             BoundingBox box = piece.box;
-            if (box.maxY() >= bottom && box.minY() <= top && box.intersects(p.x(), p.z(), p.x(), p.z())) return true;
+            if (RoadCompat.maxY(box) >= bottom && RoadCompat.minY(box) <= top && box.intersects(p.x(), p.z(), p.x(), p.z())) return true;
         }
         return false;
     }
@@ -219,8 +214,8 @@ final class RoadTerrain {
         boolean street=false;
         for (ProtectedPiece piece:protection(p)) {
             var box=piece.box;
-            if (!box.intersects(p.x(),p.z(),p.x(),p.z()) || box.maxY()<bottom || box.minY()>deck+6) continue;
-            if (!piece.street || deck<box.maxY()+5) return false;
+            if (!box.intersects(p.x(),p.z(),p.x(),p.z()) || RoadCompat.maxY(box)<bottom || RoadCompat.minY(box)>deck+6) continue;
+            if (!piece.street || deck<RoadCompat.maxY(box)+5) return false;
             street=true;
         }
         return street;
@@ -237,12 +232,12 @@ final class RoadTerrain {
         int top = tunnel ? surface+headroom : Math.max(natural, surface+RIDER);
         // Whatever grows on the ground being cut away goes with it, so nothing is left standing on air.
         while (!tunnel && top < RoadGame.maxY(level)-1) {
-            BlockState above=level.getBlockState(pos.setY(top+1));
+            BlockState above=level.getBlockState(RoadCompat.atY(pos, top+1));
             if (above.isAir() || above.is(BlockTags.LEAVES) || !RoadBlocks.canClear(above)) break;
             top++;
         }
         for (int y = surface + 1; y <= top; y++) {
-            BlockState s = level.getBlockState(pos.setY(y));
+            BlockState s = level.getBlockState(RoadCompat.atY(pos, y));
             if (!RoadBlocks.canClear(s) && !RoadBlocks.naturalGround(s) && !RoadBlocks.water(s) && !s.is(RoadBlocks.ICE)
                     && !(tunnel && s.getFluidState().is(FluidTags.LAVA))) return false;
         }
@@ -252,7 +247,7 @@ final class RoadTerrain {
         boolean springBed=tunnel && RoadBlocks.naturalGround(level.getBlockState(roof.below())) && level.isEmptyBlock(roof)
                 && springAtCrown(roof) && !protectedAt(p,top+1,top+1,false);
         for (int y = surface + 1; y <= top; y++) {
-            var state=level.getBlockState(pos.setY(y));
+            var state=level.getBlockState(RoadCompat.atY(pos, y));
             if (state.is(BlockTags.LOGS)) Trees.fell(this,pos.immutable());
             if (!level.getBlockState(pos).isAir()) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
         }
@@ -262,7 +257,7 @@ final class RoadTerrain {
 
     // The feature may change the chunk being decorated and its eight neighbours.
     boolean reachable(BlockPos at) {
-        var center=level.getCenter();
+        var center=RoadCompat.center(level);
         return Math.abs((at.getX()>>4)-RoadGame.chunkX(center))<=1 && Math.abs((at.getZ()>>4)-RoadGame.chunkZ(center))<=1
                 && at.getY()>=RoadGame.minY(level) && at.getY()<RoadGame.maxY(level);
     }
@@ -287,7 +282,7 @@ final class RoadTerrain {
             lineOpening(p,y,y+join-1);
             return;
         }
-        if (!state.hasBlockEntity() && !protectedAt(p,y,y,false)
+        if (!RoadCompat.hasBlockEntity(state) && !protectedAt(p,y,y,false)
                 && (state.getBlock() instanceof FallingBlock
                 || !state.getFluidState().isEmpty() || state.is(BlockTags.SAND)
                 || RoadApi.blockId(state.getBlock()).getPath().startsWith("rock/gravel/")))
@@ -305,8 +300,8 @@ final class RoadTerrain {
         if (protectedAt(p,low,high,false)) return;
         var pos=new BlockPos.MutableBlockPos(p.x(),low,p.z());
         for (int y=low; y<=high; y++) {
-            var state=level.getBlockState(pos.setY(y));
-            if (!state.hasBlockEntity() && (state.isAir() || RoadApi.replaceable(state) || state.is(RoadBlocks.ICE)
+            var state=level.getBlockState(RoadCompat.atY(pos, y));
+            if (!RoadCompat.hasBlockEntity(state) && (state.isAir() || RoadApi.replaceable(state) || state.is(RoadBlocks.ICE)
                     || !state.getFluidState().isEmpty() && !state.isCollisionShapeFullBlock(level,pos))) {
                 put(p,y,Blocks.STONE_BRICKS);
             }
@@ -319,8 +314,8 @@ final class RoadTerrain {
         if (protectedAt(p,low,high,false)) return;
         var pos=new BlockPos.MutableBlockPos(p.x(),low,p.z());
         for (int y=low;y<=high;y++) {
-            var state=level.getBlockState(pos.setY(y));
-            if (RoadBlocks.looseBank(state) && !state.hasBlockEntity() && RoadApi.solid(level.getBlockState(pos.above())))
+            var state=level.getBlockState(RoadCompat.atY(pos, y));
+            if (RoadBlocks.looseBank(state) && !RoadCompat.hasBlockEntity(state) && RoadApi.solid(level.getBlockState(pos.above())))
                 put(p,y,stone);
         }
     }
@@ -331,23 +326,23 @@ final class RoadTerrain {
         // A lane, or any road crossing a hollow, is carried on the meadow's own earth. Only a high fill or a
         // stony bank gets a stone core.
         if (countryTrack && bottom<deck && !ground.water() && deck-bottom<=8 && RoadBlocks.softVerge(ground.state())) {
-            var earth=level.getBlockState(pos.setY(bottom-1));
-            if (earth.is(RoadBlocks.GROUND) && !earth.hasBlockEntity() && earth.getFluidState().isEmpty()
+            var earth=level.getBlockState(RoadCompat.atY(pos, bottom-1));
+            if (earth.is(RoadBlocks.GROUND) && !RoadCompat.hasBlockEntity(earth) && earth.getFluidState().isEmpty()
                     && !(earth.getBlock() instanceof FallingBlock) && earth.isFaceSturdy(level,pos,Direction.UP)) {
                 for (int y=bottom;y<deck;y++)
-                    if (!level.getBlockState(pos.setY(y)).hasBlockEntity()) level.setBlock(pos,earth,2);
+                    if (!RoadCompat.hasBlockEntity(level.getBlockState(RoadCompat.atY(pos, y)))) level.setBlock(pos,earth,2);
                 return;
             }
         }
         if (ground.water()) {
             while (bottom>RoadGame.minY(level) && bottom>ground.y()-18) {
-                var state=level.getBlockState(pos.setY(bottom-1));
-                if (state.hasBlockEntity() || !RoadBlocks.water(state)
+                var state=level.getBlockState(RoadCompat.atY(pos, bottom-1));
+                if (RoadCompat.hasBlockEntity(state) || !RoadBlocks.water(state)
                         || !(RoadApi.liquid(state) || RoadApi.replaceable(state)) || protectedAt(p,bottom-1,bottom-1,false)) break;
                 bottom--;
             }
         }
-        for (int y=bottom;y<deck;y++) if (!level.getBlockState(pos.setY(y)).hasBlockEntity()) put(p,y,stone);
+        for (int y=bottom;y<deck;y++) if (!RoadCompat.hasBlockEntity(level.getBlockState(RoadCompat.atY(pos, y)))) put(p,y,stone);
     }
 
     void blendShoulder(Point p, RoadColumn ground, int target) {
@@ -374,26 +369,26 @@ final class RoadTerrain {
             if (target<planned-2) { openLip=true;target=planned; }
         }
         BlockState cap = level.getBlockState(pos);
-        if (cap != ground.state() || cap.hasBlockEntity()) return;
-        BlockState subsoil = level.getBlockState(pos.setY(ground.y() - 1));
-        if (!subsoil.is(RoadBlocks.GROUND) || subsoil.hasBlockEntity()) subsoil = materials.state(Blocks.COARSE_DIRT.defaultBlockState());
-        BlockState cover = level.getBlockState(pos.setY(ground.y() + 1));
+        if (cap != ground.state() || RoadCompat.hasBlockEntity(cap)) return;
+        BlockState subsoil = level.getBlockState(RoadCompat.atY(pos, ground.y() - 1));
+        if (!subsoil.is(RoadBlocks.GROUND) || RoadCompat.hasBlockEntity(subsoil)) subsoil = materials.state(Blocks.COARSE_DIRT.defaultBlockState());
+        BlockState cover = level.getBlockState(RoadCompat.atY(pos, ground.y() + 1));
         if (openLip && cover.is(BlockTags.LOGS)
                 || protectedAt(p,Math.min(target,ground.y())-(openLip?4:1),Math.max(target,ground.y())+1,false)) return;
         boolean extendTrunk = cover.is(BlockTags.LOGS) && target < ground.y() && target >= ground.y() - 4;
         int bottom = Math.min(ground.y(), target), top = Math.max(ground.y(), target);
         for (int y = bottom; y <= top + 1; y++) {
-            var state = level.getBlockState(pos.setY(y));
+            var state = level.getBlockState(RoadCompat.atY(pos, y));
             if (extendTrunk && y == ground.y() + 1) continue;
-            if (state.hasBlockEntity() || state.is(BlockTags.LOGS) || !state.getFluidState().isEmpty()
+            if (RoadCompat.hasBlockEntity(state) || state.is(BlockTags.LOGS) || !state.getFluidState().isEmpty()
                     || (!state.is(RoadBlocks.GROUND) && !RoadBlocks.canClear(state) && !(target<ground.y() && RoadBlocks.caveSpike(state)))) return;
         }
-        if (!extendTrunk && level.getBlockState(pos.setY(ground.y() + 2)).is(BlockTags.LOGS)) return;
+        if (!extendTrunk && level.getBlockState(RoadCompat.atY(pos, ground.y() + 2)).is(BlockTags.LOGS)) return;
         if (!extendTrunk && !cover.isAir() && !cover.is(BlockTags.LEAVES)) {
             // A tall plant goes with the turf it grew on, so its upper half is not left in the air.
             for (int y=ground.y()+1;y<=ground.y()+4;y++) {
-                var above=level.getBlockState(pos.setY(y));
-                if (above.isAir() || above.is(BlockTags.LEAVES) || above.hasBlockEntity() || !RoadBlocks.canClear(above)) break;
+                var above=level.getBlockState(RoadCompat.atY(pos, y));
+                if (above.isAir() || above.is(BlockTags.LEAVES) || RoadCompat.hasBlockEntity(above) || !RoadBlocks.canClear(above)) break;
                 if (above.is(BlockTags.LOGS)) { Trees.fell(this,pos.immutable()); break; }
                 level.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
             }
@@ -401,18 +396,18 @@ final class RoadTerrain {
         for (int y = bottom; y <= top; y++) {
             BlockState next = openLip ? Blocks.AIR.defaultBlockState()
                     : y == target ? cap : y < target ? subsoil : extendTrunk ? cover : Blocks.AIR.defaultBlockState();
-            level.setBlock(pos.setY(y),next,2);
+            level.setBlock(RoadCompat.atY(pos, y),next,2);
         }
         if (openLip) {
             for (int y=target-1;y>=target-4;y--) {
-                var spike=pos.setY(y);
+                var spike=RoadCompat.atY(pos, y);
                 if (!RoadBlocks.caveSpike(level.getBlockState(spike))) break;
                 level.setBlock(spike,Blocks.AIR.defaultBlockState(),2);
             }
             return;
         }
         if ((RoadBlocks.tfc(cover,"groundcover/") || cover.is(RoadVersion.SHORT_GRASS) || cover.is(Blocks.FERN) || cover.is(BlockTags.SMALL_FLOWERS))
-                && level.isEmptyBlock(pos.setY(target+1)) && cover.canSurvive(level,pos)) {
+                && level.isEmptyBlock(RoadCompat.atY(pos, target+1)) && cover.canSurvive(level,pos)) {
             level.setBlock(pos,cover,2);
         }
     }
@@ -425,8 +420,8 @@ final class RoadTerrain {
         var bay=new BridgeBay(start,start+8);
         int depth=bay.masonryPier(along)?deck-RoadGame.minY(level):Math.max(2,bay.soffit(along));
         for (int d=1;d<=depth;d++) {
-            var old=level.getBlockState(pos.setY(deck-d));
-            if (old.hasBlockEntity() || old.isFaceSturdy(level,pos,Direction.UP) || protectedAt(p,deck-d,deck-d,false)) break;
+            var old=level.getBlockState(RoadCompat.atY(pos, deck-d));
+            if (RoadCompat.hasBlockEntity(old) || old.isFaceSturdy(level,pos,Direction.UP) || protectedAt(p,deck-d,deck-d,false)) break;
             put(p,deck-d,Blocks.COBBLESTONE.defaultBlockState(),materials.construction("andesite"));
         }
     }

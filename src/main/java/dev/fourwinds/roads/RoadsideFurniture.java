@@ -51,7 +51,7 @@ final class RoadsideFurniture {
         this.routes=routes;
         seed=terrain.level.getSeed();
         styled=RoadConfig.styles();
-        var chunk=terrain.level.getCenter();
+        var chunk=RoadCompat.center(terrain.level);
         minX=chunk.getMinBlockX();minZ=chunk.getMinBlockZ();maxX=chunk.getMaxBlockX();maxZ=chunk.getMaxBlockZ();
         dressing=styled?new RoadsideDressing(this,signs):null;
         for (Route route:routes) {
@@ -144,7 +144,7 @@ final class RoadsideFurniture {
 
     /** True for a point in the chunk being decorated or one of its eight neighbours, the blocks this feature can read. */
     boolean inRegion(Point p) {
-        var chunk=terrain.level.getCenter();
+        var chunk=RoadCompat.center(terrain.level);
         return Math.abs((p.x()>>4)-RoadGame.chunkX(chunk))<=1 && Math.abs((p.z()>>4)-RoadGame.chunkZ(chunk))<=1;
     }
 
@@ -284,6 +284,16 @@ final class RoadsideFurniture {
             feet[i]=foot;
         }
         for (int off=left+1;off<right;off++) if (terrain.protectedAt(lane.point(t,off),grade+1,grade+7,true)) return;
+        // The gate of the building guide is a lychgate: a small gable roof on the beam, a block past the posts on
+        // every side, with the beam's ends showing and a lantern on a chain from each. It keeps the old gate where
+        // the roof would meet anything.
+        boolean roofed=RoadConfig.NEW_BUILDINGS.get();
+        for (int d=-1;d<=1 && roofed;d++) for (int off=left-1;off<=right+1 && roofed;off++) {
+            Point p=lane.point(t+d,off);
+            if (!near(p,8) || terrain.protectedAt(p,grade+(d==0?5:4),grade+7,true)) roofed=false;
+        }
+        if (roofed) for (int off:new int[]{left-1,right+1})
+            if (terrain.protectedAt(lane.point(t,off),grade+3,grade+4,true)) roofed=false;
         Direction.Axis across=RoadBlocks.axis(!spur.eastWest());
         var wood=terrain.materials;
         // With the road styles the gate is built of the area's timber, or the country's own.
@@ -291,7 +301,14 @@ final class RoadsideFurniture {
         Block slab=timber==null?Blocks.SPRUCE_SLAB:timber.slab(),stairs=timber==null?Blocks.SPRUCE_STAIRS:timber.stairs();
         for (int i=0;i<2;i++) {
             Point p=lane.point(t,i==0?left:right);
-            for (int y=feet[i]+1;y<=grade+4;y++) fixtures.add(new Fixture(p,y,post(timber,Direction.Axis.Y),wood));
+            // Under the lychgate each post stands on a stone foot.
+            boolean foot=roofed && wood.supports(Blocks.STONE_BRICKS);
+            if (foot) fixtures.add(new Fixture(p,feet[i]+1,Blocks.STONE_BRICKS.defaultBlockState(),wood));
+            for (int y=feet[i]+(foot?2:1);y<=grade+4;y++) fixtures.add(new Fixture(p,y,post(timber,Direction.Axis.Y),wood));
+        }
+        if (roofed) {
+            lychgate(spur,lane,t,left,right,grade,timber,across);
+            return;
         }
         for (int off=left;off<=right;off++) {
             Point p=lane.point(t,off);
@@ -306,7 +323,50 @@ final class RoadsideFurniture {
         }
         if (terrain.materials.usesLanterns())
             fixtures.add(new Fixture(lane.point(t,(left+right)/2),grade+4,
-                    Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING,true),wood));
+                    Blocks.LANTERN.defaultBlockState().setValue(BlockStateProperties.HANGING,true),wood));
+    }
+
+    // The beam and roof of a lychgate, its knee braces, lanterns on chains from the beam's ends, and a short fence out
+    // from each post along the verge where the ground there is level with the lane.
+    private void lychgate(Route spur,RouteSurvey lane,int t,int left,int right,int grade,RoadsideDressing.Timber timber,Direction.Axis across) {
+        var wood=terrain.materials;
+        Block slab=timber==null?Blocks.SPRUCE_SLAB:timber.slab(),stairs=timber==null?Blocks.SPRUCE_STAIRS:timber.stairs();
+        Direction ahead=RoadBlocks.direction(spur.eastWest(),1);
+        for (int off=left-1;off<=right+1;off++) {
+            Point p=lane.point(t,off);
+            fixtures.add(new Fixture(p,grade+5,post(timber,across),wood));
+            boolean end=off<left || off>right;
+            // Raise the centre of the gate, with a short crest stepping down over both posts.
+            BlockState crest=end?slab.defaultBlockState():off==left || off==right
+                    ?stairs.defaultBlockState().setValue(StairBlock.FACING,RoadBlocks.direction(!spur.eastWest(),off==left?1:-1))
+                    :Blocks.SPRUCE_PLANKS.defaultBlockState();
+            fixtures.add(new Fixture(p,grade+6,crest,wood));
+            if (off>left && off<right) fixtures.add(new Fixture(p,grade+7,slab.defaultBlockState(),wood));
+            Block rake=end?Blocks.DARK_OAK_STAIRS:stairs;
+            fixtures.add(new Fixture(lane.point(t-1,off),grade+5,rake.defaultBlockState().setValue(StairBlock.FACING,ahead),wood));
+            fixtures.add(new Fixture(lane.point(t+1,off),grade+5,rake.defaultBlockState().setValue(StairBlock.FACING,ahead.getOpposite()),wood));
+            if (off>left && off<right) gateways.add(p);
+        }
+        for (int side=-1;side<=1;side+=2) {
+            Direction toPost=RoadBlocks.direction(!spur.eastWest(),side);
+            fixtures.add(new Fixture(lane.point(t,side<0?left+1:right-1),grade+4,stairs.defaultBlockState()
+                    .setValue(StairBlock.HALF,Half.TOP).setValue(StairBlock.FACING,toPost),wood));
+        }
+        Block chain=BlockIds.first("minecraft:iron_chain","minecraft:chain");
+        for (int side=-1;side<=1;side+=2) {
+            int end=side<0?left-1:right+1;
+            if (wood.usesLanterns() && chain!=null) {
+                fixtures.add(new Fixture(lane.point(t,end),grade+4,chain.defaultBlockState(),wood));
+                fixtures.add(new Fixture(lane.point(t,end),grade+3,RoadCompat.hangingLantern(),wood));
+            }
+            Block fence=timber==null?Blocks.SPRUCE_FENCE:timber.fence();
+            for (int k=0;k<2;k++) {
+                Point p=lane.point(t,end+side*k);
+                int surveyed=terrain.surveyed(p),foot=Column.top(surveyed);
+                if (Column.wet(surveyed) || foot!=grade || crowded(spur,p) || terrain.protectedAt(p,grade+1,grade+2,true)) break;
+                fixtures.add(new Fixture(p,grade+1,fence.defaultBlockState(),wood));
+            }
+        }
     }
 
     private static BlockState post(RoadsideDressing.Timber timber,Direction.Axis axis) {
@@ -385,7 +445,7 @@ final class RoadsideFurniture {
             if (!terrain.owns(p)) continue;
             var pos=new BlockPos(p.x(),fixture.y(),p.z());
             var old=terrain.level.getBlockState(pos);
-            if (old.hasBlockEntity() || !(old.isAir() || RoadBlocks.canClear(old) || RoadBlocks.naturalGround(old))) continue;
+            if (RoadCompat.hasBlockEntity(old) || !(old.isAir() || RoadBlocks.canClear(old) || RoadBlocks.naturalGround(old))) continue;
             terrain.put(p,fixture.y(),fixture.state(),fixture.stone());
             placed=true;
         }
@@ -406,10 +466,10 @@ final class RoadsideFurniture {
     boolean canStand(Point p,int ground) {
         var pos=new BlockPos(p.x(),ground,p.z());
         var floor=terrain.level.getBlockState(pos);
-        if (floor.hasBlockEntity() || !RoadBlocks.naturalGround(floor) || !floor.isFaceSturdy(terrain.level,pos,Direction.UP)
+        if (RoadCompat.hasBlockEntity(floor) || !RoadBlocks.naturalGround(floor) || !floor.isFaceSturdy(terrain.level,pos,Direction.UP)
                 || terrain.protectedAt(p,ground,ground+3,false)) return false;
         var above=terrain.level.getBlockState(pos.above());
-        return !above.hasBlockEntity() && !above.is(BlockTags.LOGS) && (above.isAir() || RoadBlocks.canClear(above));
+        return !RoadCompat.hasBlockEntity(above) && !above.is(BlockTags.LOGS) && (above.isAir() || RoadBlocks.canClear(above));
     }
 
     // A rail or wall only reaches toward a neighbour that will stand. One on a village street, beside a building

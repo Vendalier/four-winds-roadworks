@@ -12,11 +12,13 @@ import static dev.fourwinds.roads.RoadLayout.*;
  */
 final class SearchGround {
     static final byte WET=1, SEA=2, SHORE=4;
-    private static final byte OUTSIDE=8, KNOWN=16, SOUNDED=32;
+    private static final byte OUTSIDE=8, KNOWN=16, SOUNDED=32, IN_CORRIDOR=64, OFF_CORRIDOR=-128;
     private static final int CORRIDOR=96;
     private static final double COARSE_GRADE=0.35;
     private final RoutePlanner.Ground ground;
     final int i0,j0,w,h,spacing;
+    final boolean detour;
+    boolean sawSea;
     private final Point a,b;
     private final double reach;
     private final List<Point> corridor;
@@ -25,6 +27,11 @@ final class SearchGround {
     private final Map<Long,Boolean> waterline=new HashMap<>();
 
     SearchGround(Point a,Point b,double reach,RoutePlanner.Ground ground,int spacing,List<Point> corridor) {
+        this(a,b,reach,ground,spacing,corridor,false);
+    }
+
+    SearchGround(Point a,Point b,double reach,RoutePlanner.Ground ground,int spacing,List<Point> corridor,boolean detour) {
+        this.detour=detour;
         this.ground=ground;
         this.a=a; this.b=b; this.reach=reach; this.spacing=spacing; this.corridor=corridor;
         double cx=(a.x()+b.x())/2.0,cz=(a.z()+b.z())/2.0,r=reach/2+2*spacing;
@@ -43,6 +50,7 @@ final class SearchGround {
             boolean wet=ground.wet(x,z);
             height[k]=ground.height(x,z);
             f=(byte)((wet?WET:0)|(wet && ground.sea(x,z)?SEA:0));
+            if ((f&SEA)!=0) sawSea=true;
             // A stream or a strait narrower than the lattice can pass between its points. Halfway to the next
             // points on the fine lattice, water puts this point on the shore, where crossings are priced block
             // by block.
@@ -80,20 +88,27 @@ final class SearchGround {
     int cell(int i,int j) {
         int ii=i-i0,jj=j-j0;
         if (ii<0 || jj<0 || ii>=w || jj>=h || (known(jj*w+ii)&OUTSIDE)!=0) return -1;
-        if (corridor!=null && away(i*spacing,j*spacing)>CORRIDOR) return -1;
-        return jj*w+ii;
+        int k=jj*w+ii;
+        // A* approaches the same point from several directions. The coarse line is fixed for this
+        // search, so test it only once. OFF_CORRIDOR must not hide this point from shore sampling.
+        if (corridor!=null) {
+            if ((flags[k] & (IN_CORRIDOR|OFF_CORRIDOR))==0)
+                flags[k]|=inCorridor(i*spacing,j*spacing)?IN_CORRIDOR:OFF_CORRIDOR;
+            if ((flags[k]&OFF_CORRIDOR)!=0) return -1;
+        }
+        return k;
     }
 
-    // Distance from a point to the coarse line.
-    private double away(int x,int z) {
-        double best=Double.POSITIVE_INFINITY;
+    private boolean inCorridor(int x,int z) {
         for (int k=1;k<corridor.size();k++) {
             Point p=corridor.get(k-1),q=corridor.get(k);
             double dx=q.x()-p.x(),dz=q.z()-p.z(),len=dx*dx+dz*dz;
+            if (x<Math.min(p.x(),q.x())-CORRIDOR || x>Math.max(p.x(),q.x())+CORRIDOR
+                    || z<Math.min(p.z(),q.z())-CORRIDOR || z>Math.max(p.z(),q.z())+CORRIDOR) continue;
             double f=len==0?0:Math.max(0,Math.min(1,((x-p.x())*dx+(z-p.z())*dz)/len));
-            best=Math.min(best,Math.hypot(x-(p.x()+f*dx),z-(p.z()+f*dz)));
+            if (Math.hypot(x-(p.x()+f*dx),z-(p.z()+f*dz))<=CORRIDOR) return true;
         }
-        return best;
+        return false;
     }
     private int nearest(double x,double z) {
         int i=(int)Math.round(x/spacing),j=(int)Math.round(z/spacing);

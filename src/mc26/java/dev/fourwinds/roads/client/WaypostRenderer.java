@@ -27,14 +27,14 @@ public final class WaypostRenderer {
     private static final String PREFIX = "sign.fourwindsroadworks.";
     // Ink on the oak arms, gilding on the painted plaque.
     private static final int INK = 0xff241b12, GILT = 0xfff0d292;
-    // The middle of each arm of a crossroads in tools/draw_waypost.py, in sixteenths of a block.
+    // The middle of each arm of a crossroads in the Blockbench waypost models, in sixteenths of a block.
     private static final Direction[] BEARINGS = {Direction.EAST, Direction.WEST, Direction.NORTH, Direction.SOUTH};
     private static final float[] HEIGHTS = {19.5f, 19.5f, 12.5f, 12.5f};
     private static final float FINGER = 12.5f;
     private static final int[] NO_TINT = {};
 
     /** What a waypost shows: which kind it is, which way it points, and the words on it. */
-    public record Waypost(boolean crossing, Direction toward, Component title, Component bearing, Component distance) {}
+    public record Waypost(boolean crossing, Direction toward, float yaw, Component title, Component bearing, Component distance) {}
 
     /** A waypost in one frame, with the angles its arms have swayed to (see {@link WaypostMotion}). */
     public record Drawn(Waypost waypost, float[] sway) {}
@@ -57,11 +57,17 @@ public final class WaypostRenderer {
         Component title = line(sign, 0);
         String name = key(title);
         if (!name.startsWith(PREFIX)) return null;
+        if (name.equals(PREFIX + "player")) {
+            // A player's signpost points the way its sign is turned, in sixteen steps.
+            float yaw = sign.getBlockState().getValue(StandingSignBlock.ROTATION) * 22.5f;
+            Direction toward = Direction.fromYRot(yaw);
+            return new Waypost(false, toward, yaw, title, RoadGame.translated(PREFIX + toward.getName()), line(sign, 2));
+        }
         // Where four roads meet, the third line gives two more bearings. With a distance there, the sign points to a crossroads.
         boolean crossing = name.equals(PREFIX + "crossing") && !key(line(sign, 2)).equals(PREFIX + "distance");
         Direction toward = crossing ? Direction.EAST : bearing(line(sign, 1));
         if (toward == null || !toward.getAxis().isHorizontal()) return null;
-        return new Waypost(crossing, toward, title, RoadGame.translated(PREFIX + toward.getName()), line(sign, 2));
+        return new Waypost(crossing, toward, toward.toYRot(), title, RoadGame.translated(PREFIX + toward.getName()), line(sign, 2));
     }
 
     // Saved signs encode the bearing as a translation either before or after a literal arrow.
@@ -115,11 +121,11 @@ public final class WaypostRenderer {
         var waypost = drawn.waypost();
         float[] sway = drawn.sway();
         pose.pushPose();
-        turn(pose, waypost.toward());
+        turn(pose, waypost.yaw());
         if (waypost.crossing()) {
             for (int i = 0; i < BEARINGS.length; i++) {
                 pose.pushPose();
-                turn(pose, BEARINGS[i]);
+                turn(pose, BEARINGS[i].toYRot());
                 // Every arm is the same part, made for the lower pair.
                 pose.translate(0, (HEIGHTS[i] - FINGER) / 16, 0);
                 swayArm(pose, sway, i, FINGER);
@@ -153,9 +159,10 @@ public final class WaypostRenderer {
                 0.5f, height / 16, 0.5f);
     }
 
-    private static void turn(PoseStack pose, Direction bearing) {
+    /** Turns the timber, made pointing east, to point at this yaw (0 south, 90 west, as the game counts). */
+    private static void turn(PoseStack pose, float yaw) {
         pose.translate(0.5f, 0, 0.5f);
-        ClientVersion.turn(pose, 270 - bearing.toYRot());
+        ClientVersion.turn(pose, 270 - yaw);
         pose.translate(-0.5f, 0, -0.5f);
     }
 

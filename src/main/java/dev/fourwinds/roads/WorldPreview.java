@@ -1,0 +1,2021 @@
+package dev.fourwinds.roads;
+
+import dev.fourwinds.roads.Places.Hub;
+import dev.fourwinds.roads.Places.Kind;
+import dev.fourwinds.roads.RoadLayout.Point;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
+import javax.imageio.ImageIO;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.storage.LevelResource;
+import org.slf4j.*; // on demand: 1.16.5 has its own Logger, see ports/README.md
+
+/**
+ * The roads of a new world, planned and shown before any chunk of it is made.
+ *
+ * <p>The game builds a new world in two steps: {@code MinecraftServer.createLevels} makes the levels (generator, seed,
+ * registries), then {@code setInitialSpawn} looks for the spawn, which already generates a few chunks, and
+ * {@code prepareLevels} builds the spawn area. {@code PreviewPauseMixin} stops the server thread at the head of
+ * {@code setInitialSpawn}. The planner reads only the generator's noise surface, so it works there unchanged, and the
+ * plan it makes is the one the world is then built with.
+ *
+ * <p>In a single player world the client shows the map ({@code PreviewCore}): the settings can still be changed, and
+ * roads added or taken out ({@link PlanEdits}), until Create World. A dedicated server does the same in its console
+ * with {@code previewOnServer}: it draws the map to {@code fourwinds-preview.png} and waits for
+ * {@code fourwinds preview create}.
+ *
+ * <p>Switches for the unattended checks: {@code -Dfourwinds.preview=true} pauses on a dedicated server, plans, draws and
+ * goes on; {@code .radius} (blocks, 1024) and {@code .threads} size the plan; {@code .after=true} plans the same area
+ * after the spawn area is built instead, to compare.
+ */
+public final class WorldPreview {
+    private static final Logger LOG=LoggerFactory.getLogger("Four Winds Roadworks");
+    private static final String T="fourwindsroadworks.preview.";
+    static final boolean FORCED=Boolean.getBoolean("fourwinds.preview");
+    static final boolean AFTER=Boolean.getBoolean("fourwinds.preview.after");
+    // 2×2 km round the spawn by default: on the slowest versions (1.18.2, 1.16.5) a 4×4 km plan takes minutes.
+    private static final int RADIUS=Math.max(256,Integer.getInteger("fourwinds.preview.radius",1024));
+    // Where the time of a plan goes, for the log.
+    private static final java.util.concurrent.atomic.AtomicLong T_GROUND=new java.util.concurrent.atomic.AtomicLong(),
+            T_ROUTES=new java.util.concurrent.atomic.AtomicLong(),T_HUBS=new java.util.concurrent.atomic.AtomicLong(),
+            T_COLOUR=new java.util.concurrent.atomic.AtomicLong(),T_PUBLISH=new java.util.concurrent.atomic.AtomicLong();
+    private static final int THREADS=Integer.getInteger("fourwinds.preview.threads",Math.max(1,Runtime.getRuntime().availableProcessors()/2));
+    /** Blocks to a pixel of the map, which is about 512 pixels across. */
+    public static final int PIXEL=Math.max(1,2*RADIUS/512);
+    // Blocks between two samples of the ground: one map pixel, so the map shows each of its pixels as the game's own
+    // maps do. A tile of the network holds EDGE samples a side.
+    private static final int SAMPLE=Math.max(4,PIXEL), EDGE=RoadNetwork.TILE/SAMPLE;
+    /** A crossroads is put down no nearer than this to another place. */
+    private static final int NODE_CLEARANCE=96;
+    // A road drawn between two points is at least this long, and at most this long in a straight line.
+    static final int PATH_SHORTEST=24, PATH_LONGEST=3200;
+    private static volatile MinecraftServer starting;
+    private static volatile boolean aborted;
+    /** The session a client screen shows; null on a dedicated server and when no world waits. */
+    public static volatile Session shown;
+    // The session a dedicated server's console talks to.
+    private static volatile Session console;
+
+    private WorldPreview() {}
+
+    /** From the head of {@code createLevels}. */
+    public static void creatingLevels(MinecraftServer server) {
+        starting=server;
+        aborted=false;
+    }
+
+    /** Set on the client when the player goes back; run by {@link #worldLoadReturned} once its world load is over. */
+    public static volatile Runnable afterLoad;
+
+    /** On the client thread once its world load is over: PreviewWaitMixin up to 1.21.1, PreviewLoadedMixin on 26.x. */
+    public static void worldLoadReturned() {
+        Runnable leave=afterLoad;
+        afterLoad=null;
+        if (leave!=null) leave.run();
+    }
+
+    // Closing the window sets Minecraft.running to false, but the nested world-load loop still waits for the
+    // integrated server. Release its decision now. Halting the server here would keep it from ever becoming ready.
+    private static volatile Session quitting;
+
+    public static void clientStopping() {
+        Session session=shown;
+        if (session!=null && session.decision.complete(false)) {
+            quitting=session;
+            LOG.info("Preview: closing Minecraft during world creation");
+        }
+    }
+
+    /** Minecraft.close runs after the load loop, even when there is no next full tick to handle Back. */
+    public static void clientClosing() {
+        Session session=quitting;
+        quitting=null;
+        if (session==null) return;
+        session.server.halt(true);
+        session.discardIfEmpty();
+    }
+
+    // Keep an existing save even if its initialization flag is missing. Check both region layouts.
+    static boolean freshFolder(Path root) {
+        return Files.notExists(root.resolve("level.dat_old")) && Files.notExists(root.resolve("region"))
+                && Files.notExists(root.resolve("dimensions/minecraft/overworld/region"));
+    }
+
+    // Inspect every entry before deleting the first one. An unreadable directory is not an empty world.
+    static boolean emptyPreview(List<Path> paths,Path root) {
+        for (Path p:paths) {
+            if (Files.isSymbolicLink(p)) return false;
+            if (Files.isDirectory(p)) continue;
+            if (!Files.isRegularFile(p,java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
+            String name=p.getFileName().toString();
+            if (name.endsWith(".mca") || name.endsWith(".mcc") || name.endsWith(".mcr")) return false;
+            if (p.startsWith(root.resolve("playerdata")) || p.startsWith(root.resolve("advancements"))
+                    || p.startsWith(root.resolve("stats"))) return false;
+            if (root.equals(p.getParent()) && !name.equals("session.lock") && !name.equals("level.dat")
+                    && !name.equals("level.dat_old") && !name.equals("fourwinds-preview.png")
+                    && !name.equals("fourwinds-preview.txt")) return false;
+        }
+        return true;
+    }
+
+    /** From the head of {@code setInitialSpawn}. True cancels it: the player went back. */
+    public static boolean beforeSpawn() {
+        var server=starting;
+        if (AFTER || server==null) return false;
+        if (server.getWorldData().overworldData().isInitialized()) return false;
+        WorldSettings.open(server);
+        chosenSpawn=null;
+        try {
+            chosenSpawn=RoadPlans.applyToNewWorld(server.overworld());
+        } catch (RuntimeException e) {
+            LOG.warn("A road plan could not be used for this new world",e);
+        }
+        boolean dedicated=server.isDedicatedServer();
+        boolean wait=dedicated?RoadConfig.PREVIEW_ON_SERVER.get():RoadConfig.PREVIEW_NEW_WORLDS.get();
+        if (!wait && !FORCED) return false;
+        Session session=null;
+        try {
+            session=new Session(server);
+            session.spawnAt=chosenSpawn;
+            session.currentSpawn=chosenSpawn;
+            LOG.info("Preview: paused before the spawn: {} chunks loaded, {} region files hold data",
+                    session.level.getChunkSource().getLoadedChunksCount(),regionsWithData(session.root));
+            session.replan();
+            boolean create;
+            if (!dedicated) create=client(session);
+            else if (wait) create=console(session);
+            else { session.planned.join(); session.write("before",true); create=true; }
+            LOG.info("Preview: {}",create?"create the world":"go back");
+            aborted=!create;
+            if (create) chosenSpawn=session.chosenSpawn();
+        } catch (RuntimeException | IOException e) {
+            LOG.warn("Preview failed; the world is created as usual",e);
+        } finally {
+            if (session!=null) session.close();
+        }
+        return aborted;
+    }
+
+    // The spawn the player chose in the preview, or a road plan named; set once the game has chosen its own.
+    private static volatile Point chosenSpawn;
+
+    /** From the tail of {@code setInitialSpawn}: moves the spawn where the preview or a road plan put it. */
+    public static void afterSpawn() {
+        var at=chosenSpawn;
+        var server=starting;
+        chosenSpawn=null;
+        if (at==null || server==null) return;
+        try {
+            if (RoadPlans.setSpawn(server.overworld(),at))
+                LOG.info("The world spawn is put at {}, {}",at.x(),at.z());
+            else LOG.warn("No safe ground at {}, {}. Keeping the game's spawn",at.x(),at.z());
+        } catch (RuntimeException e) {
+            LOG.warn("Could not move the world spawn",e);
+        }
+    }
+
+    /** From the head of {@code prepareLevels}. True cancels it. */
+    public static boolean skipSpawnArea() { return aborted; }
+
+    /** From the tail of {@code prepareLevels}: with {@code .after}, plans the same area in the world just built. */
+    public static void afterSpawnArea() {
+        var server=starting;
+        if (!FORCED || !AFTER || server==null) return;
+        try {
+            var session=new Session(server);
+            session.replan();
+            session.planned.join();
+            session.write("after",true);
+            session.close();
+        } catch (RuntimeException | IOException e) {
+            LOG.warn("Preview after the spawn failed",e);
+        }
+    }
+
+    private static boolean client(Session session) {
+        try {
+            Class<?> hook=Class.forName("dev.fourwinds.roads.client.PreviewClient");
+            shown=session;
+            hook.getMethod("open",Session.class).invoke(null,session);
+        } catch (ReflectiveOperationException | LinkageError e) {
+            shown=null;
+            LOG.info("Preview: no screen on this build ({}); the world is created",e.toString());
+            return true;
+        }
+        try {
+            return session.decision.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return true;
+        } catch (java.util.concurrent.ExecutionException e) {
+            return true;
+        } finally {
+            shown=null;
+        }
+    }
+
+    // ---- the dedicated server's console ----------------------------------------------------------------
+
+    private static boolean console(Session session) throws IOException {
+        session.planned.join();
+        session.write(null,false);
+        console=session;
+        try {
+            LOG.info("Preview: the map of the roads of this new world is {}",session.root.resolve(Session.PNG));
+            LOG.info("Preview: the server waits. Type 'fourwinds preview create' to make the world, 'fourwinds preview back' to stop "
+                    +"without it, 'fourwinds config apply key=value' to change a setting, or 'fourwinds preview help' for the rest.");
+            return session.decision.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return true;
+        } catch (java.util.concurrent.ExecutionException e) {
+            return true;
+        } finally {
+            console=null;
+        }
+    }
+
+    /**
+     * A line typed in a dedicated server's console, from its console thread ({@code PreviewConsoleMixin}). True when it
+     * was for the waiting preview; any other line waits for the world as usual.
+     */
+    public static boolean consoleLine(String typed,CommandSourceStack source) {
+        var session=console;
+        if (session==null || typed==null) return false;
+        String line=typed.trim();
+        if (line.startsWith("/")) line=line.substring(1);
+        var out=Reply.of(source);
+        if (line.startsWith("fourwinds config ")) {
+            // The command's own answers name texts this server's game does not hold: say what changed instead.
+            var before=Session.allTexts();
+            RoadConfigCommand.line(Reply.to("the server console",session.server,text->{}),line.substring("fourwinds config ".length()));
+            var changed=new ArrayList<String>();
+            for (var e:Session.allTexts().entrySet()) if (!e.getValue().equals(before.get(e.getKey()))) changed.add(e.getKey()+"="+e.getValue());
+            if (changed.isEmpty()) out.fail(session.tr("console.config"));
+            else {
+                out.ok(session.tr("console.changed",String.join(", ",changed)),false);
+                session.settingsChanged();
+                session.afterChange(out);
+            }
+            return true;
+        }
+        if (!line.startsWith("fourwinds preview")) {
+            LOG.info("Preview: the server waits for 'fourwinds preview create'; '{}' runs once the world is made",line);
+            return false;
+        }
+        String[] w=line.split("\\s+");
+        String verb=w.length>2?w[2].toLowerCase(Locale.ROOT):"help";
+        try {
+            switch (verb) {
+                case "create" -> session.decide(true);
+                case "back" -> {
+                    session.decide(false);
+                    session.dropWorld();
+                }
+                case "redraw" -> session.afterChange(out);
+                case "places" -> { for (var l:session.placeLines(20)) out.ok(l,false); }
+                case "roads" -> { for (var l:session.roadLines(20)) out.ok(l,false); }
+                case "edits" -> {
+                    var lines=session.editLines();
+                    var problems=session.editProblems();
+                    if (lines.isEmpty()) out.ok(session.tr("edits.none"),false);
+                    for (int i=0;i<lines.size();i++) {
+                        var row=RoadGame.literal((i+1)+". ").append(lines.get(i));
+                        if (i<problems.size() && problems.get(i)!=null) row.append(" - ").append(problems.get(i));
+                        out.ok(row,false);
+                    }
+                }
+                case "undo" -> report(session,out,w.length>3?session.removeEdit(Integer.parseInt(w[3])-1):session.undo());
+                case "node" -> report(session,out,session.addNode(Integer.parseInt(w[3]),Integer.parseInt(w[4])));
+                case "road" -> report(session,out,session.addRoad(session.near(w,3),session.near(w,5)));
+                case "branch" -> report(session,out,session.addBranch(session.near(w,3),session.nearRoad(w,5)));
+                case "path" -> {
+                    String kind=w.length>7?w[7].toLowerCase(Locale.ROOT):"lane";
+                    if (!List.of("track","lane","trunk").contains(kind)) out.fail(session.tr("console.help"));
+                    else report(session,out,session.addPath(session.spot(w,3),session.spot(w,5),kind).join());
+                }
+                case "cut" -> report(session,out,session.remove(session.nearRoad(w,3)));
+                case "spawn" -> report(session,out,w.length>3 && w[3].equalsIgnoreCase("game")?session.setSpawn(null):session.setSpawn(session.spot(w,3)));
+                case "export" -> out.ok(session.export(),false);
+                default -> out.ok(session.tr("console.help"),false);
+            }
+        } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
+            out.fail(session.tr("console.help"));
+        }
+        return true;
+    }
+
+    private static void report(Session session,Reply out,Component problem) {
+        if (problem!=null) { out.fail(problem); return; }
+        session.afterChange(out);
+    }
+
+    // A dedicated server's game holds only its own texts, so the console would show the keys of the mod's: the preview
+    // speaks to it in the English of the mod's en_us.json.
+    private static volatile Map<String,Object> english;
+
+    @SuppressWarnings("unchecked")
+    static String english(String key,Object... args) {
+        var lang=english;
+        if (lang==null) {
+            lang=Map.of();
+            String name="assets/fourwindsroadworks/lang/en_us.json";
+            var in=WorldPreview.class.getClassLoader().getResourceAsStream(name);
+            if (in==null) in=WorldPreview.class.getResourceAsStream("/"+name);
+            if (in!=null) try (var reader=new java.io.InputStreamReader(in,StandardCharsets.UTF_8)) {
+                lang=new com.google.gson.Gson().fromJson(reader,Map.class);
+            } catch (IOException | RuntimeException e) {
+                LOG.warn("Preview: could not read {}",name,e);
+            }
+            english=lang;
+        }
+        String pattern=String.valueOf(lang.getOrDefault(key,key));
+        var out=new StringBuilder();
+        int next=0;
+        for (int i=0;i<pattern.length();i++) {
+            char c=pattern.charAt(i);
+            char d=i+1<pattern.length()?pattern.charAt(i+1):0;
+            if (c=='%' && d=='%') { out.append('%'); i++; }
+            else if (c=='%' && d=='s') { out.append(argument(args,next++)); i++; }
+            else if (c=='%' && Character.isDigit(d) && i+3<pattern.length() && pattern.startsWith("$s",i+2)) { out.append(argument(args,d-'1')); i+=3; }
+            else out.append(c);
+        }
+        return out.toString();
+    }
+
+    private static String argument(Object[] args,int i) {
+        if (i<0 || i>=args.length) return "";
+        return args[i] instanceof Component c?c.getString():String.valueOf(args[i]);
+    }
+
+    private static long regionsWithData(Path root) {
+        try (Stream<Path> files=Files.list(root.resolve("region"))) {
+            return files.filter(p->{ try { return Files.size(p)>0; } catch (IOException e) { return false; } }).count();
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    // ---- one preview ---------------------------------------------------------------------------------------
+
+    /** What lies at a spot of the map: a place, a road, water or land. {@code what} is for this class only. */
+    public record Pick(String kind,int x,int z,Object what) {
+        public boolean place() { return kind.equals("place"); }
+        public boolean road() { return kind.equals("road"); }
+
+        /** Use the centre of the road for both the rubber band and the planned connection. */
+        public Pick snapped() {
+            if (!road()) return this;
+            var point=Session.spotOf(this);
+            return new Pick(kind,point.x(),point.z(),what);
+        }
+    }
+
+    // The roads and places of the last picture, and which of them each pixel shows.
+    // How many actions Undo can take back.
+    private static final int HISTORY=100;
+
+    private record Drawn(RoadNetwork network,List<Route> routes,List<Hub> hubs) {}
+
+    /** The plan of the area round the spawn, its picture, and the player's changes. */
+    public static final class Session {
+        static final String PNG="fourwinds-preview.png";
+        /** The server of the new world; its own thread waits in the pause. */
+        public final MinecraftServer server;
+        final ServerLevel level;
+        public final Path root;
+        private final Object freshDirectory;
+        /** True: create the world; false: go back. */
+        public final CompletableFuture<Boolean> decision=new CompletableFuture<>();
+        /** Pixels across and down; the map is {@link #PIXEL} blocks to a pixel, north up. */
+        public final int size=2*RADIUS/PIXEL;
+        /** The block at the north-west corner of the map. */
+        public final int minX,minZ;
+        final Point spawn;
+        // Where the player put the world spawn with the Spawn tool; null leaves it to the game.
+        private volatile Point spawnAt;
+        /** Counts the plans drawn: the screen draws the map again when it changes. */
+        public final AtomicInteger version=new AtomicInteger();
+        private volatile Component status;
+        // On a dedicated server every text of the preview goes to the console.
+        private final boolean console;
+        // The ground, a packed column (Column) every SAMPLE blocks, kept by tile of the network (EDGE samples a side),
+        // and the map's colours worked out from it. The map has no edge: a tile is read when the view comes to it, and
+        // far from the view a tile lets its ground go again once there are many.
+        private record Terrain(int stride,int[] cells) {}
+        private final Map<Long,Terrain> groundTiles=new ConcurrentHashMap<>();
+        private final Map<Long,int[]> colourTiles=new ConcurrentHashMap<>();
+        // The tiles in view (including the shading margin), the ones planned with the plan as it is now, and the places and
+        // roads found on those.
+        private volatile Set<Long> wanted;
+        private final Set<Long> plannedTiles=ConcurrentHashMap.newKeySet();
+        private int west=Integer.MIN_VALUE,east,north,south;
+        // True while the view is close enough for the rough ground to show: then the fine ground is read too.
+        private volatile boolean fine=true;
+        private final Map<Long,List<Hub>> hubsByTile=new ConcurrentHashMap<>();
+        private final Map<String,Route> found=new ConcurrentHashMap<>();
+        // The block in the middle of the view; the plan works outwards from it.
+        private volatile int lookX,lookZ;
+        private final Object wake=new Object();
+        // Each road's box, min x, min z, max x, max z: the screen leaves out roads not in view.
+        private final Map<Route,int[]> boxes=new ConcurrentHashMap<>();
+        // Each road's centre line smoothed, x and z by turns, for drawing.
+        private final Map<Route,float[]> lines=new ConcurrentHashMap<>();
+        private volatile Drawn drawn;
+        private volatile boolean busy;
+        private final AtomicInteger run=new AtomicInteger();
+        private final List<PlanEdits.Edit> edits=new ArrayList<>();
+        // The changes as they stood before each action, newest first, so Undo takes back the last action whatever it
+        // was: a removal of an added road, a road brought back, Clear. The list as it stands after the last action.
+        private record Snapshot(List<PlanEdits.Edit> list,Point spawn) {}
+        private Point currentSpawn;
+        private final ArrayDeque<Snapshot> history=new ArrayDeque<>();
+        private List<PlanEdits.Edit> current=List.of();
+        // The lists Undo took back, newest first, for Redo; any other action forgets them.
+        private final ArrayDeque<Snapshot> future=new ArrayDeque<>();
+        // The changes the network last planned with.
+        private List<PlanEdits.Edit> plannedEdits=List.of();
+        private volatile Map<String,String> plannedWith=Map.of();
+        /** Done when the first full plan is drawn. */
+        final CompletableFuture<Void> planned=new CompletableFuture<>();
+        private final ExecutorService pool;
+        private volatile List<Route> lastRoutes=List.of();
+
+        Session(MinecraftServer server) {
+            this.server=server;
+            this.level=server.overworld();
+            this.root=server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+            // Inspect before the server saves on exit. Never treat a reopened save as a disposable preview.
+            var settings=WorldSettings.current();
+            freshDirectory=settings!=null && !settings.existingSettings && freshFolder(root)?directoryKey():null;
+            console=server.isDedicatedServer();
+            status=tr("status.start");
+            var network=RoadNetwork.of(level);
+            spawn=network.places.spawn;
+            // The same corner as the unattended checks have always used, so their lists of roads compare.
+            minX=spawn.x()-RADIUS;
+            minZ=spawn.z()-RADIUS;
+            lookX=spawn.x();
+            lookZ=spawn.z();
+            // To start with, the same square as the unattended checks have always planned.
+            var start=new HashSet<Long>();
+            for (int tx=Math.floorDiv(minX,RoadNetwork.TILE);tx<=Math.floorDiv(minX+2*RADIUS-1,RoadNetwork.TILE);tx++)
+                for (int tz=Math.floorDiv(minZ,RoadNetwork.TILE);tz<=Math.floorDiv(minZ+2*RADIUS-1,RoadNetwork.TILE);tz++) start.add(tile(tx,tz));
+            wanted=Set.copyOf(start);
+            edits.addAll(network.edits.list);
+            current=List.copyOf(edits);
+            plannedEdits=current;
+            pool=Executors.newFixedThreadPool(THREADS,r->{ var t=new Thread(r,"Four Winds preview"); t.setDaemon(true); return t; });
+        }
+
+        private static long tile(int tx,int tz) { return (long)tx<<32 | tz&0xFFFFFFFFL; }
+        private static int tileX(long key) { return (int)(key>>32); }
+        private static int tileZ(long key) { return (int)key; }
+
+
+        // The world goes on with the network last planned. Work under way is not interrupted, as an interrupt could break
+        // what a cache of the network is making: it finishes, and the plan stops at its next step.
+        void close() {
+            run.incrementAndGet();
+            pool.shutdown();
+            var d=drawn;
+            var network=RoadNetwork.of(level);
+            if (d!=null && d.network!=network) previewDetails(d.network,false);
+            previewDetails(network,false);
+        }
+
+        private static void previewDetails(RoadNetwork network,boolean enable) {
+            network.recordOrigins=enable;
+            network.places.previewStreets(enable);
+        }
+
+        public Component status() { return status; }
+
+        /** A text of the preview: translated by the client, or in English for a dedicated server's console. */
+        Component tr(String key,Object... args) {
+            return console?RoadGame.literal(english(T+key,args)):RoadGame.translated(T+key,args);
+        }
+
+        /** True while a plan is being made. */
+        public boolean busy() { return busy; }
+
+        // ---- planning ------------------------------------------------------------------------------------
+
+        /** Plans again from the middle out, with the settings and changes as they are now; an older run stops. */
+        void replan() { replan(false); }
+
+        // With drawn: only roads drawn between two points changed, and the network keeps everything else it planned.
+        private void replan(boolean drawn) {
+            int id=run.incrementAndGet();
+            busy=true;
+            status=tr("status.planning","0");
+            // The changes and the settings are read when a network is made.
+            List<PlanEdits.Edit> now;
+            synchronized (this) { now=List.copyOf(edits); plannedEdits=now; }
+            // The constructor has already opened this world's unedited network.
+            if ((id>1 || console || AFTER) && (!drawn || !RoadNetwork.takeDrawnRoads(level,new PlanEdits(now)))) RoadNetwork.forget(level);
+            plannedTiles.clear();
+            hubsByTile.clear();
+            found.clear();
+            var thread=new Thread(()->{
+                try { plan(id); }
+                catch (RuntimeException e) {
+                    if (run.get()==id) {
+                        LOG.warn("Preview: planning failed",e);
+                        status=tr("status.failed");
+                        busy=false;
+                        planned.complete(null);
+                    }
+                }
+            },"Four Winds preview plan");
+            thread.setDaemon(true);
+            thread.start();
+        }
+
+        public void look(double u,double v,double span) { look(u,v,span,span,fine); }
+
+        public void look(double u,double v,double span,boolean closeUp) { look(u,v,span,span,closeUp); }
+
+        // The visible rectangle, plus just enough neighbours for shore shading. This runs every frame:
+        // only rebuild the tile set when the view actually crosses a tile boundary.
+        public void look(double u,double v,double width,double height,boolean closeUp) {
+            int margin=(DEEP+1)*SAMPLE;
+            int x0=(int)Math.floor(minX+u*PIXEL),z0=(int)Math.floor(minZ+v*PIXEL);
+            int x1=(int)Math.ceil(minX+(u+width)*PIXEL),z1=(int)Math.ceil(minZ+(v+height)*PIXEL);
+            int l=Math.floorDiv(x0-margin,RoadNetwork.TILE),r=Math.floorDiv(x1+margin-1,RoadNetwork.TILE);
+            int t=Math.floorDiv(z0-margin,RoadNetwork.TILE),b=Math.floorDiv(z1+margin-1,RoadNetwork.TILE);
+            lookX=x0+(x1-x0)/2;
+            lookZ=z0+(z1-z0)/2;
+            if (west==l && east==r && north==t && south==b && fine==closeUp) return;
+            west=l; east=r; north=t; south=b;
+            var next=new HashSet<Long>();
+            for (int tx=l;tx<=r;tx++) for (int tz=t;tz<=b;tz++) next.add(tile(tx,tz));
+            fine=closeUp;
+            wanted=Set.copyOf(next);
+            synchronized (wake) { wake.notifyAll(); }
+        }
+
+        private static long fromLook(long key,int lookX,int lookZ) {
+            long dx=tileX(key)*(long)RoadNetwork.TILE+RoadNetwork.TILE/2-lookX,dz=tileZ(key)*(long)RoadNetwork.TILE+RoadNetwork.TILE/2-lookZ;
+            return dx*dx+dz*dz;
+        }
+
+        // Plans the tiles in view as the view moves, nearest its middle first, until another run starts.
+        private void plan(int id) {
+            long start=System.nanoTime();
+            var network=RoadNetwork.of(level);
+            previewDetails(network,true);
+            plannedWith=worldTexts();
+            int sea=level.getSeaLevel();
+            // Every thread kept busy: a job is a tile's rough ground, its roads, or its fine ground, in that order, the
+            // tiles nearest the middle of the view first. The map is drawn again a few times a second as jobs end.
+            var running=new HashMap<String,Future<?>>();
+            if (!console && !AFTER && id==1 && THREADS>1) {
+                running.put("rSpawn",pool.submit(()->{
+                    for (Route r:network.firstLink(spawn)) accept(id,r);
+                }));
+            }
+            var changed=new HashSet<Long>();
+            long shownAt=0;
+            Set<Long> ordered=null;
+            var order=new ArrayList<Long>();
+            var roadOrder=new ArrayList<Long>();
+            int publishedRoads=0;
+            while (run.get()==id) {
+                for (var it=running.entrySet().iterator();it.hasNext();) {
+                    var job=it.next();
+                    if (!job.getValue().isDone()) continue;
+                    it.remove();
+                    try { job.getValue().get(); }
+                    catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                    catch (java.util.concurrent.CancellationException e) { return; }
+                    catch (java.util.concurrent.ExecutionException e) {
+                        if (run.get()==id) throw new IllegalStateException(e.getCause());
+                        return;
+                    }
+                    String name=job.getKey();
+                    if (name.charAt(0)!='r') changed.add(Long.parseLong(name.substring(1)));
+                    else changed.add(Long.MIN_VALUE);
+                }
+                if (run.get()!=id) return;
+                var view=wanted;
+                boolean fineView=fine;
+                // The next jobs, up to two for each thread.
+                if (running.size()<2*THREADS) {
+                    if (view!=ordered) {
+                        ordered=view;
+                        order.clear();
+                        order.addAll(view);
+                        // Keep the comparator stable even while the player pans.
+                        int cx=lookX,cz=lookZ;
+                        order.sort(Comparator.comparingLong(k->fromLook(k,cx,cz)));
+                        // Adjacent tiles wait for most of the same links. Start one tile per kilometre
+                        // before filling the gaps, so different threads can work on independent roads.
+                        roadOrder.clear();
+                        roadOrder.addAll(order);
+                        int tx=Math.floorDiv(cx,RoadNetwork.TILE),tz=Math.floorDiv(cz,RoadNetwork.TILE);
+                        roadOrder.sort(Comparator.comparingInt(k->((tileX(k)-tx | tileZ(k)-tz)&3)==0?0:1));
+                    }
+                    for (int pass=0;pass<3 && running.size()<2*THREADS;pass++)
+                        for (long key:pass==1?roadOrder:order) {
+                            if (running.size()>=2*THREADS) break;
+                            char kind=pass==0?'g':pass==1?'r':'f';
+                            boolean need=switch (kind) {
+                                case 'g' -> !groundTiles.containsKey(key);
+                                case 'r' -> !plannedTiles.contains(key);
+                                default -> needsDetail(key,fineView);
+                            };
+                            // Fine ground waits for the rough ground of its tile, and one job of a kind per tile.
+                            if (!need || running.containsKey(kind+""+key) || kind=='f' && running.containsKey("g"+key)) continue;
+                            running.put(kind+""+key,pool.submit(()->job(id,network,kind,key)));
+                        }
+                }
+                if (!running.isEmpty() && !busy) { busy=true; start=System.nanoTime(); }
+                long now=System.nanoTime();
+                if ((!changed.isEmpty() || publishedRoads!=found.size()) && (running.isEmpty() || now-shownAt>180_000_000L)) {
+                    long c0=System.nanoTime();
+                    var again=new HashSet<Long>();
+                    for (long key:changed) if (key!=Long.MIN_VALUE)
+                        for (int dx=-1;dx<=1;dx++) for (int dz=-1;dz<=1;dz++) again.add(tile(tileX(key)+dx,tileZ(key)+dz));
+                    for (long key:again) colour(key,sea);
+                    changed.clear();
+                    letGo();
+                    long c1=System.nanoTime();
+                    publishedRoads=found.size();
+                    publish(network,id);
+                    T_COLOUR.addAndGet(c1-c0);
+                    T_PUBLISH.addAndGet(System.nanoTime()-c1);
+                    shownAt=System.nanoTime();
+                }
+                if (running.isEmpty()) {
+                    if (busy) finished(start);
+                    synchronized (wake) {
+                        try { if (wanted==view && fine==fineView && run.get()==id) wake.wait(1000); }
+                        catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                    }
+                    continue;
+                }
+                int all=4*view.size(),left=0;
+                for (long key:view) {
+                    if (!groundTiles.containsKey(key)) left++;
+                    if (needsDetail(key,fineView)) left++;
+                    if (!plannedTiles.contains(key)) left+=2;
+                }
+                status=tr("status.planning",String.valueOf((all-left)*100/Math.max(1,all)));
+                synchronized (wake) {
+                    try { wake.wait(40); }
+                    catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                }
+            }
+        }
+
+        // One job of the plan for a tile: 'g' its rough ground, 'f' its fine ground, 'r' its roads and places.
+        private void job(int id,RoadNetwork network,char kind,long key) {
+            if (run.get()!=id) return;
+            int tx=tileX(key),tz=tileZ(key);
+            long t0=System.nanoTime();
+            switch (kind) {
+                case 'g' -> { sampleGround(tx,tz,false); T_GROUND.addAndGet(System.nanoTime()-t0); }
+                case 'f' -> { sampleGround(tx,tz,true); T_GROUND.addAndGet(System.nanoTime()-t0); }
+                default -> {
+                    if (plannedTiles.contains(key)) return;
+                    // A difficult last link must not hide already completed roads in the same tile.
+                    var routes=network.routesFor(tx,tz,found.size()<12?r->accept(id,r):null);
+                    long t1=System.nanoTime();
+                    T_ROUTES.addAndGet(t1-t0);
+                    var hubs=hubsOf(network,tx,tz);
+                    T_HUBS.addAndGet(System.nanoTime()-t1);
+                    synchronized (this) {
+                        if (run.get()!=id) return;
+                        for (Route r:routes) found.putIfAbsent(signature(r),r);
+                        hubsByTile.put(key,hubs);
+                        plannedTiles.add(key);
+                    }
+                }
+            }
+            synchronized (wake) { wake.notifyAll(); }
+        }
+
+        private synchronized void accept(int id,Route route) {
+            if (run.get()==id) found.putIfAbsent(signature(route),route);
+        }
+
+        // The tiles in view are planned: says so, and for the first view lets the waiting checks go on.
+        private void finished(long start) {
+            long took=(System.nanoTime()-start)/1_000_000;
+            var list=new ArrayList<>(found.values());
+            lastRoutes=list;
+            var counts=new TreeMap<String,Integer>();
+            for (Route r:list) counts.merge(r.tier().name(),1,Integer::sum);
+            // How far from the spawn the planned land reaches, in whole kilometres.
+            long reach=0;
+            for (long key:plannedTiles) {
+                long x0=tileX(key)*(long)RoadNetwork.TILE-spawn.x(),z0=tileZ(key)*(long)RoadNetwork.TILE-spawn.z();
+                reach=Math.max(reach,Math.max(Math.max(Math.abs(x0),Math.abs(x0+RoadNetwork.TILE)),Math.max(Math.abs(z0),Math.abs(z0+RoadNetwork.TILE))));
+            }
+            status=tr("status.done",String.valueOf(list.size()),String.valueOf(Math.max(1,Math.round(reach/1000f))),
+                    String.format(Locale.ROOT,"%.1f",took/1000.0));
+            LOG.info("Preview before: {} tiles, {} threads, {} routes {}, planned in {} ms, {} changes, {} chunks loaded",plannedTiles.size(),
+                    THREADS,list.size(),counts,took,edits.size(),level.getChunkSource().getLoadedChunksCount());
+            LOG.info("Preview timing: ground {} ms, routes {} ms, hubs {} ms (thread time), colour {} ms, publish {} ms (plan thread)",
+                    T_GROUND.getAndSet(0)/1_000_000,T_ROUTES.getAndSet(0)/1_000_000,T_HUBS.getAndSet(0)/1_000_000,
+                    T_COLOUR.getAndSet(0)/1_000_000,T_PUBLISH.getAndSet(0)/1_000_000);
+            busy=false;
+            boolean first=!planned.isDone();
+            planned.complete(null);
+            String dumpTo=System.getProperty("fourwinds.preview.dump");
+            if (first && dumpTo!=null) dump(Path.of(dumpTo));
+        }
+
+        // The places whose middle lies in one tile.
+        private List<Hub> hubsOf(RoadNetwork network,int tx,int tz) {
+            int x0=tx*RoadNetwork.TILE,z0=tz*RoadNetwork.TILE,half=RoadNetwork.TILE/2;
+            var out=new ArrayList<Hub>();
+            for (Hub h:network.places.hubs(new Point(x0+half,z0+half),half*3/2)) {
+                int x=h.center().x(),z=h.center().z();
+                if (x>=x0 && z>=z0 && x<x0+RoadNetwork.TILE && z<z0+RoadNetwork.TILE) {
+                    // An isolated village has streets even when no inter-village route reached it.
+                    if (h.kind()==Kind.VILLAGE) network.places.layout(h);
+                    out.add(h);
+                }
+            }
+            return out;
+        }
+
+        // Far from the view, the ground of tiles goes once there are many; it is read again if the view comes back.
+        private static final int KEEP_TILES=2500;
+
+        private void letGo() {
+            if (groundTiles.size()<=KEEP_TILES) return;
+            var view=wanted;
+            var all=new ArrayList<Long>(groundTiles.keySet());
+            all.removeIf(view::contains);
+            int cx=lookX,cz=lookZ;
+            all.sort(Comparator.<Long>comparingLong(k->fromLook(k,cx,cz)).reversed());
+            for (int i=0;i<all.size() && groundTiles.size()>KEEP_TILES*9/10;i++) {
+                groundTiles.remove(all.get(i));
+                colourTiles.remove(all.get(i));
+            }
+        }
+
+        private void publish(RoadNetwork network,int id) {
+            var routes=new ArrayList<>(found.values());
+            routes.sort(Comparator.comparingInt((Route r)->rank(r.tier())).thenComparing(WorldPreview::signature));
+            var keys=new HashSet<Long>();
+            var hubs=new ArrayList<Hub>();
+            for (var list:hubsByTile.values()) for (Hub h:list) if (keys.add(h.key())) hubs.add(h);
+            hubs.sort(Comparator.comparingLong(Hub::key));
+            if (run.get()!=id) return;
+            drawn=new Drawn(network,List.copyOf(routes),List.copyOf(hubs));
+            version.incrementAndGet();
+        }
+
+        /** True when the tile under this block is planned, so the map shows it. */
+        boolean shown(int x,int z) {
+            return plannedTiles.contains(tile(Math.floorDiv(x,RoadNetwork.TILE),Math.floorDiv(z,RoadNetwork.TILE)));
+        }
+
+        // The packed column of the sample at (sx, sz) of the whole lattice (block sx*SAMPLE, sz*SAMPLE), or
+        // Integer.MIN_VALUE where it was not read.
+        private int column(int sx,int sz) {
+            int tx=Math.floorDiv(sx,EDGE),tz=Math.floorDiv(sz,EDGE);
+            var g=groundTiles.get(tile(tx,tz));
+            return g==null?Integer.MIN_VALUE:g.cells[sx-tx*EDGE+(sz-tz*EDGE)*EDGE];
+        }
+
+        // Development aid (-Dfourwinds.preview.dump=FILE): the ground samples, roads and places of the plan as JSON,
+        // for drawing trial maps outside the game.
+        private void dump(Path file) {
+            var d=drawn;
+            if (d==null) return;
+            var b=new StringBuilder("{");
+            int samples=2*RADIUS/SAMPLE+2,groundX=Math.floorDiv(minX,SAMPLE)*SAMPLE,groundZ=Math.floorDiv(minZ,SAMPLE)*SAMPLE;
+            var ground=new int[samples*samples];
+            for (int z=0;z<samples;z++) for (int x=0;x<samples;x++) ground[x+z*samples]=column(groundX/SAMPLE+x,groundZ/SAMPLE+z);
+            b.append("\"samples\":").append(samples).append(",\"sample\":").append(SAMPLE).append(",\"groundX\":").append(groundX)
+                    .append(",\"groundZ\":").append(groundZ).append(",\"minX\":").append(minX).append(",\"minZ\":").append(minZ)
+                    .append(",\"pixel\":").append(PIXEL).append(",\"size\":").append(size).append(",\"sea\":").append(level.getSeaLevel())
+                    .append(",\"spawn\":[").append(spawn.x()).append(',').append(spawn.z()).append("]");
+            b.append(",\"top\":[");
+            for (int i=0;i<ground.length;i++) { if (i>0) b.append(','); b.append(ground[i]==Integer.MIN_VALUE?-9999:Column.top(ground[i])); }
+            b.append("],\"wet\":[");
+            for (int i=0;i<ground.length;i++) { if (i>0) b.append(','); b.append(ground[i]!=Integer.MIN_VALUE && Column.wet(ground[i])?1:0); }
+            b.append("],\"roads\":[");
+            boolean firstRoad=true;
+            for (Route r:d.routes) {
+                var o=d.network.origin(r);
+                boolean mine=o!=null && (o.edit()!=null || o.line().equals("link") && o.b()!=null && d.network.edits.forced(o.a(),o.b()));
+                if (!firstRoad) b.append(',');
+                firstRoad=false;
+                b.append("{\"tier\":\"").append(r.tier()).append("\",\"mine\":").append(mine).append(",\"pts\":[");
+                for (int t=r.start();t<=r.end();t++) {
+                    int c=r.center(t);
+                    if (t>r.start()) b.append(',');
+                    b.append(r.eastWest()?t:c).append(',').append(r.eastWest()?c:t);
+                }
+                b.append("]}");
+            }
+            b.append("],\"places\":[");
+            var nodes=d.network.edits.nodes();
+            for (int i=0;i<d.hubs.size();i++) {
+                Hub h=d.hubs.get(i);
+                if (i>0) b.append(',');
+                b.append("{\"kind\":\"").append(nodes.contains(h.center())?"NODE":h.kind().name()).append("\",\"x\":").append(h.center().x())
+                        .append(",\"z\":").append(h.center().z()).append('}');
+            }
+            b.append("]}");
+            try { Files.writeString(file,b); LOG.info("Preview: plan written to {}",file); }
+            catch (IOException e) { LOG.warn("Preview: could not write {}",file,e); }
+        }
+
+        private boolean needsDetail(long key,boolean fineView) {
+            var g=groundTiles.get(key);
+            return g==null || g.stride>(fineView?1:2);
+        }
+
+        // First show a sparse sample. Fill in the missing columns without asking for earlier samples
+        // again. The final lattice is unchanged, including when zooming in from the overview.
+        private void sampleGround(int tx,int tz,boolean refine) {
+            long key=tile(tx,tz);
+            var old=groundTiles.get(key);
+            int stride=refine?(fine?1:2):(fine?4:8);
+            if (EDGE%stride!=0) stride=1;
+            if (old!=null && old.stride<=stride) return;
+            var survey=GroundSurvey.of(level);
+            int[] g=new int[EDGE*EDGE];
+            int x0=tx*RoadNetwork.TILE,z0=tz*RoadNetwork.TILE;
+            for (int z=0;z<EDGE;z+=stride) for (int x=0;x<EDGE;x+=stride) {
+                int c=old!=null && x%old.stride==0 && z%old.stride==0?old.cells[x+z*EDGE]
+                        :survey.estimateOnce(x0+x*SAMPLE,z0+z*SAMPLE);
+                if (stride==1) g[x+z*EDGE]=c;
+                else for (int row=z;row<z+stride;row++) Arrays.fill(g,row*EDGE+x,row*EDGE+x+stride,c);
+            }
+            var next=new Terrain(stride,g);
+            groundTiles.merge(key,next,(a,b)->a.stride<=b.stride?a:b);
+        }
+
+        private static Map<String,String> worldTexts() {
+            var out=new LinkedHashMap<String,String>();
+            for (var key:RoadConfig.all()) if (key.kind==RoadConfig.Kind.WORLD) out.put(key.name,text(key));
+            return out;
+        }
+
+        static Map<String,String> allTexts() {
+            var out=new LinkedHashMap<String,String>();
+            for (var key:RoadConfig.all()) out.put(key.name,text(key));
+            return out;
+        }
+
+        @SuppressWarnings({"unchecked","rawtypes"})
+        private static String text(RoadConfig.Key key) { return key.format(key.get()); }
+
+        /** After the settings changed: plans again when a key that shapes the network did. */
+        public void settingsChanged() {
+            if (!worldTexts().equals(plannedWith)) replan();
+        }
+
+        private static int rank(Route.Tier tier) { return tier==Route.Tier.TRACK?0:tier==Route.Tier.LANE?1:2; }
+
+        // ---- the map as the screen shows it -----------------------------------------------------------------
+
+        // How far out from the shore water stops getting darker, in samples.
+        private static final int DEEP=7;
+
+        // Read a margin from neighbouring tiles for both the shore distance and the slope.
+        private void colour(long key,int sea) {
+            if (!groundTiles.containsKey(key)) return;
+            int m=DEEP+1,w=EDGE+2*m,all=w*w;
+            int sx0=tileX(key)*EDGE-m,sz0=tileZ(key)*EDGE-m;
+            var height=new int[all];
+            var wet=new boolean[all];
+            var known=new boolean[all];
+            for (int z=0;z<w;z++) for (int x=0;x<w;x++) {
+                int c=column(sx0+x,sz0+z),i=x+z*w;
+                if (c==Integer.MIN_VALUE) continue;
+                known[i]=true;
+                height[i]=Column.top(c);
+                wet[i]=Column.wet(c);
+            }
+            // The distance of each wet sample from the shore (a chamfer distance, close to a straight line). A lone
+            // dry sample in open water is no shore.
+            var depth=new float[all];
+            Arrays.fill(depth,DEEP);
+            for (int z=0;z<w;z++) for (int x=0;x<w;x++) {
+                int i=x+z*w;
+                if (!known[i] || wet[i]) continue;
+                int dry=0;
+                for (int dz=-1;dz<=1;dz++) for (int dx=-1;dx<=1;dx++) {
+                    int qx=x+dx,qz=z+dz;
+                    if ((dx!=0 || dz!=0) && qx>=0 && qz>=0 && qx<w && qz<w && known[qx+qz*w] && !wet[qx+qz*w]) dry++;
+                }
+                if (dry>=2) depth[i]=0;
+            }
+            for (int pass=0;pass<2;pass++)
+                for (int k=0;k<all;k++) {
+                    int i=pass==0?k:all-1-k,x=i%w,z=i/w,step=pass==0?-1:1;
+                    float best=depth[i];
+                    int qz=z+step;
+                    if (x+step>=0 && x+step<w) best=Math.min(best,depth[i+step]+1);
+                    if (qz>=0 && qz<w) {
+                        best=Math.min(best,depth[x+qz*w]+1);
+                        if (x-1>=0) best=Math.min(best,depth[x-1+qz*w]+1.41f);
+                        if (x+1<w) best=Math.min(best,depth[x+1+qz*w]+1.41f);
+                    }
+                    depth[i]=Math.min(DEEP,best);
+                }
+            var surface=PreviewTerrain.smooth(height,wet,known,w);
+            var out=new int[EDGE*EDGE];
+            for (int z=0;z<EDGE;z++) for (int x=0;x<EDGE;x++) {
+                int i=x+m+(z+m)*w,o=x+z*EDGE;
+                if (!known[i]) { out[o]=UNKNOWN; continue; }
+                out[o]=wet[i]?PreviewTerrain.water(depth[i]/DEEP)
+                        :PreviewTerrain.land(height[i]-sea,i,w,SAMPLE,surface,wet,known);
+            }
+            colourTiles.put(key,out);
+        }
+
+        /**
+         * The map as the screen shows it: {@code res} by {@code res} ARGB pixels of the part of the picture from
+         * {@code (u, v)}, {@code span} of its pixels across. The ground keeps its square pixels at every zoom;
+         * roads are lines of their own width, outlined, and places are marks of a fixed size.
+         */
+        public int[] render(double u,double v,double span,int res,double scale) {
+            return render(u,v,span,res,res,scale,null);
+        }
+
+        /** Only the visible rows. The editor can be several times wider than the space between its bars. */
+        public int[] render(double u,double v,double span,int res,int rows,double scale,Selection selected) {
+            var out=new int[res*rows];
+            var d=drawn;
+            // Each pixel of the screen shows the sample under it: the map's pixels stay sharp however near the view.
+            double perPixel=span/res*PIXEL/SAMPLE;
+            double sx0=(minX+u*PIXEL)/(double)SAMPLE,sz0=(minZ+v*PIXEL)/(double)SAMPLE;
+            var column=new int[res];
+            for (int i=0;i<res;i++) column[i]=(int)Math.floor(sx0+(i+0.5)*perPixel);
+            for (int j=0;j<rows;j++) {
+                int sz=(int)Math.floor(sz0+(j+0.5)*perPixel),tz=Math.floorDiv(sz,EDGE),row=(sz-tz*EDGE)*EDGE;
+                long lastKey=Long.MIN_VALUE;
+                int[] colours=null;
+                for (int i=0;i<res;i++) {
+                    int sx=column[i],tx=Math.floorDiv(sx,EDGE);
+                    long key=tile(tx,tz);
+                    if (key!=lastKey) { colours=colourTiles.get(key); lastKey=key; }
+                    out[i+j*res]=colours==null?UNKNOWN:colours[sx-tx*EDGE+row];
+                }
+            }
+            if (d!=null) {
+                new Sketch(out,res,u,v,span,scale).draw(d,selected);
+            }
+            return out;
+        }
+
+        // Draws the roads and places of a plan over the ground of render(), in that view.
+        private int[] bounds(Route r) {
+            return boxes.computeIfAbsent(r,k->{
+                int lo=Integer.MAX_VALUE,hi=Integer.MIN_VALUE;
+                for (int t=k.start();t<=k.end();t++) { int c=k.center(t); lo=Math.min(lo,c); hi=Math.max(hi,c); }
+                return k.eastWest()?new int[]{k.start(),lo,k.end(),hi}:new int[]{lo,k.start(),hi,k.end()};
+            });
+        }
+
+        // The centre line every 2 blocks, each point the mean of the points round it (fewer near the ends, which
+        // stay where they are), so a road drawn thin does not wobble block by block.
+        private float[] smoothed(Route r) {
+            return lines.computeIfAbsent(r,k->{
+                int n=(k.end()-k.start())/2+1+((k.end()-k.start())%2==0?0:1);
+                var xs=new double[n];
+                var zs=new double[n];
+                for (int i=0;i<n;i++) {
+                    int t=Math.min(k.end(),k.start()+2*i),c=k.center(t);
+                    xs[i]=k.eastWest()?t:c;
+                    zs[i]=k.eastWest()?c:t;
+                }
+                var sx=new double[n+1];
+                var sz=new double[n+1];
+                for (int i=0;i<n;i++) { sx[i+1]=sx[i]+xs[i]; sz[i+1]=sz[i]+zs[i]; }
+                var out=new float[2*n];
+                for (int i=0;i<n;i++) {
+                    int w=Math.min(SMOOTH,Math.min(i,n-1-i));
+                    out[2*i]=(float)((sx[i+w+1]-sx[i-w])/(2*w+1)+0.5);
+                    out[2*i+1]=(float)((sz[i+w+1]-sz[i-w])/(2*w+1)+0.5);
+                }
+                return out;
+            });
+        }
+
+        private final class Sketch {
+            final int[] out;
+            final int res,rows;
+            final double u,v,span,scale,perBlock;
+
+            Sketch(int[] out,int res,double u,double v,double span,double scale) {
+                this.out=out; this.res=res; this.rows=out.length/res; this.u=u; this.v=v; this.span=span; this.scale=scale;
+                perBlock=res/(span*PIXEL);
+            }
+
+            double ox(double x) { return ((x-minX)/PIXEL-u)/span*res; }
+            double oz(double z) { return ((z-minZ)/PIXEL-v)/span*res; }
+
+            void draw(Drawn d,Selection selected) {
+                var roads=new PreviewRoads(out,res,minX+u*PIXEL,minZ+v*PIXEL,perBlock,scale);
+                if (showStreets(span)) streets(d,roads);
+                var shown=new ArrayList<Route>();
+                double margin=Math.max(4*scale,4*perBlock);
+                for (Route r:d.routes) {
+                    int[] b=bounds(r);
+                    if (ox(b[2])<-margin || ox(b[0])>res+margin || oz(b[3])<-margin || oz(b[1])>rows+margin) continue;
+                    shown.add(r);
+                    var style=style(r,d,selected);
+                    roads.line(smoothed(r),r.tier().width,style);
+                }
+                roads.paint();
+                // Crossroads: where a road ends on another, and the crossroads of open country.
+                for (Route r:shown)
+                    for (var end:List.of(r.first(),r.last()))
+                        if (end!=null && (end.kind()==Route.End.TEE || end.kind()==Route.End.WAYPOINT)) crossroads(end.point().x(),end.point().z(),RING);
+                int s=(int)Math.max(1,Math.round(scale));
+                var nodes=d.network.edits.nodes();
+                for (Hub h:d.hubs) {
+                    int px=(int)Math.floor(ox(h.center().x())),pz=(int)Math.floor(oz(h.center().z()));
+                    if (h.kind()==Kind.VILLAGE || h.kind()==Kind.PIXIES) house(px,pz,s);
+                    else if (nodes.contains(h.center())) crossroads(h.center().x(),h.center().z(),OWN_FILL);
+                    else if (h.kind()==Kind.WAYPOINT) crossroads(h.center().x(),h.center().z(),RING);
+                    else { box(px,pz,s,1,BLACK,LANDMARK); dot(px,pz-3*s,s,LANDMARK); }
+                }
+                if (!console) return; // The interactive view places its flag in GUI pixels.
+                var at=spawnAt!=null?spawnAt:spawn;
+                int sx=(int)Math.floor(ox(at.x())),sz=(int)Math.floor(oz(at.z()));
+                // The spawn: a cross with a dark rim, so it shows on sand and snow too; the player's own is bigger.
+                int arm=spawnAt!=null?8:6;
+                for (int k=-arm;k<=arm;k++) if (Math.abs(k)>2) { dot(sx+k*s-s,sz-s,3*s,BLACK); dot(sx-s,sz+k*s-s,3*s,BLACK); }
+                for (int k=-arm;k<=arm;k++) if (Math.abs(k)>2) { dot(sx+k*s,sz,s,WHITE); dot(sx,sz+k*s,s,WHITE); }
+            }
+
+            // A crossroads: a dark dot in a ring.
+            void crossroads(int x,int z,int ring) {
+                double cx=ox(x),cz=oz(z);
+                if (cx<-8*scale || cz<-8*scale || cx>res+8*scale || cz>rows+8*scale) return;
+                disc(cx,cz,1.4*scale,ring);
+                disc(cx,cz,1.0*scale,DOT);
+            }
+
+            // Draw all borders together, then all interiors. Adjacent rows and touching templates join seamlessly.
+            void streets(Drawn d,PreviewRoads roads) {
+                int x0=minX+(int)Math.floor(u*PIXEL)-4,z0=minZ+(int)Math.floor(v*PIXEL)-4;
+                int x1=x0+(int)Math.ceil(res/perBlock)+8,z1=z0+(int)Math.ceil(rows/perBlock)+8;
+                double extra=Math.max(0,(0.72*scale-3*perBlock)*0.5);
+                int edge=Math.max(1,(int)Math.round(0.32*scale));
+                for (int pass=0;pass<2;pass++) {
+                    double pad=extra+(pass==0?edge:0);
+                    for (Hub h:d.hubs) {
+                        if (h.kind()!=Kind.VILLAGE) continue;
+                        var paths=d.network.places.streets(h);
+                        if (paths==null || !paths.intersects(x0,z0,x1,z1)) continue;
+                        for (var row:paths.rows) {
+                            int top=Math.max(0,(int)Math.round(oz(row.z())-pad));
+                            int bottom=Math.min(rows,(int)Math.round(oz(row.z()+1.0)+pad));
+                            if (top>=bottom) continue;
+                            int left=Math.max(0,(int)Math.round(ox(row.x1())-pad));
+                            int right=Math.min(res,(int)Math.round(ox(row.x2()+1.0)+pad));
+                            if (left>=right) continue;
+                            for (int j=top;j<bottom;j++) roads.street(j,left,right,pass==0);
+                        }
+                    }
+                }
+            }
+
+            void disc(double cx,double cz,double r,int colour) {
+                int x0=(int)Math.floor(cx-r),x1=(int)Math.ceil(cx+r),z0=(int)Math.floor(cz-r),z1=(int)Math.ceil(cz+r);
+                double r2=r*r;
+                for (int z=Math.max(0,z0);z<=Math.min(rows-1,z1);z++)
+                    for (int x=Math.max(0,x0);x<=Math.min(res-1,x1);x++) {
+                        double dx=x+0.5-cx,dz=z+0.5-cz;
+                        if (dx*dx+dz*dz<=r2) out[x+z*res]=colour;
+                    }
+            }
+
+            void dot(int x,int z,int s,int colour) {
+                for (int dz=0;dz<s;dz++) for (int dx=0;dx<s;dx++) {
+                    int qx=x+dx,qz=z+dz;
+                    if (qx>=0 && qz>=0 && qx<res && qz<rows) out[qx+qz*res]=colour;
+                }
+            }
+
+            // A square mark, size cells out from the middle: an edge of one colour round a middle of another.
+            void box(int x,int z,int s,int size,int edge,int middle) {
+                for (int dz=-size;dz<=size;dz++) for (int dx=-size;dx<=size;dx++)
+                    dot(x+dx*s,z+dz*s,s,Math.abs(dx)==size || Math.abs(dz)==size?edge:middle);
+            }
+
+            // A village: a cream house with a brown outline under a red roof.
+            void house(int x,int z,int s) {
+                for (int dx=-3;dx<=3;dx++) dot(x+dx*s,z-1*s,s,ROOF);
+                for (int dx=-2;dx<=2;dx++) dot(x+dx*s,z-2*s,s,ROOF);
+                for (int dx=-1;dx<=1;dx++) dot(x+dx*s,z-3*s,s,ROOF);
+                dot(x,z-4*s,s,ROOF);
+                for (int dz=0;dz<=2;dz++) for (int dx=-3;dx<=3;dx++)
+                    dot(x+dx*s,z+dz*s,s,Math.abs(dx)==3 || dz==2?WALL:dz==1 && dx==0?WALL:WALL_LIGHT);
+            }
+        }
+
+        /** Writes the picture, and with {@code list} the roads one to a line, into the world folder. */
+        void write(String name,boolean list) throws IOException {
+            // The square round the spawn the plan started with, a map pixel to a pixel.
+            var image=new BufferedImage(size,size,BufferedImage.TYPE_INT_ARGB);
+            image.setRGB(0,0,size,size,render(0,0,size,size,1),0,size);
+            String base=name==null?"fourwinds-preview":"fourwinds-preview-"+name;
+            ImageIO.write(image,"png",root.resolve(base+".png").toFile());
+            if (!list) return;
+            var lines=new ArrayList<String>();
+            for (Route r:lastRoutes) lines.add(signature(r));
+            lines.sort(null);
+            Files.write(root.resolve(base+".txt"),lines,StandardCharsets.UTF_8);
+        }
+
+        // ---- what the pointer is on ------------------------------------------------------------------------
+
+        private static boolean showStreets(double span) { return span*PIXEL<=2048; }
+
+        /** The actual block under the cursor. A regular pick snaps to a coarser sample or to a nearby road. */
+        public boolean villagePath(double u,double v,double span) {
+            var d=drawn;
+            if (d==null || !showStreets(span)) return false;
+            int x=minX+(int)Math.floor(u*PIXEL),z=minZ+(int)Math.floor(v*PIXEL);
+            for (Hub h:d.hubs) {
+                if (h.kind()!=Kind.VILLAGE) continue;
+                var paths=d.network.places.streets(h);
+                if (paths!=null && paths.contains(x,z)) return true;
+            }
+            return false;
+        }
+
+        /** What lies at a pixel of the map: a place within about 3 pixels, a road within 1, or the ground. */
+        private PreviewRoads.Style style(Route r,Drawn d,Selection selected) {
+            var origin=d.network.origin(r);
+            if (selected!=null && selected.includes(origin)) return PreviewRoads.Style.SELECTED;
+            if (origin!=null && (origin.edit()!=null || origin.line().equals("link") && origin.b()!=null
+                    && d.network.edits.forced(origin.a(),origin.b()))) return PreviewRoads.Style.OWN;
+            return switch (r.tier()) {
+                case TRUNK -> PreviewRoads.Style.TRUNK;
+                case LANE -> PreviewRoads.Style.LANE;
+                case TRACK -> PreviewRoads.Style.TRACK;
+            };
+        }
+
+        public Pick pick(int px,int pz) { return pick(px,pz,3); }
+
+        public Pick pick(int px,int pz,double reach) {
+            return pickAt(px+0.5,pz+0.5,reach*PIXEL/5,null);
+        }
+
+        /** Keep fractional coordinates until after the hit test. The tolerance is in GUI pixels. */
+        public Pick pickAt(double u,double v,double blocksPerPixel,Selection selected) {
+            double wx=minX+u*PIXEL,wz=minZ+v*PIXEL;
+            int x=(int)Math.floor(wx),z=(int)Math.floor(wz);
+            var d=drawn;
+            if (d!=null) {
+                double best=25*blocksPerPixel*blocksPerPixel;
+                Hub near=null;
+                for (Hub h:d.hubs) {
+                    double dx=h.center().x()+0.5-wx,dz=h.center().z()+0.5-wz,d2=dx*dx+dz*dz;
+                    if (d2<=best) { best=d2; near=h; }
+                }
+                if (near!=null) return new Pick("place",near.center().x(),near.center().z(),near);
+                Route road=null;
+                best=Double.POSITIVE_INFINITY;
+                for (Route r:d.routes) {
+                    int[] b=bounds(r);
+                    double margin=1+r.tier().width*0.5+3*blocksPerPixel;
+                    if (wx<b[0]-margin || wx>b[2]+margin || wz<b[1]-margin || wz>b[3]+margin) continue;
+                    double reach=PreviewRoads.radius(1,blocksPerPixel,r.tier().width,style(r,d,selected))+1.5*blocksPerPixel;
+                    double gap=PreviewRoads.distanceSquared(smoothed(r),wx,wz);
+                    if (gap<=reach*reach && gap<best) { best=gap; road=r; }
+                }
+                if (road!=null) return new Pick("road",x,z,road);
+            }
+            if (!shown(x,z)) return null;
+            int c=column(Math.floorDiv(x,SAMPLE),Math.floorDiv(z,SAMPLE));
+            return new Pick(c!=Integer.MIN_VALUE && Column.wet(c)?"water":"land",x,z,c);
+        }
+
+        /** A few lines about what lies at a pick, for the panel beside the map. */
+        public List<Component> info(Pick pick) {
+            var out=new ArrayList<Component>();
+            var d=drawn;
+            if (pick==null) return out;
+            if (pick.what() instanceof Hub h && d!=null) {
+                out.add(placeName(h,d.network));
+                out.add(tr("info.at",String.valueOf(h.center().x()),String.valueOf(h.center().z())));
+                int roads=0;
+                for (Route r:d.routes) if (endsAt(r,h)) roads++;
+                if (roads>0) out.add(tr("info.roads",String.valueOf(roads)));
+                else if (!busy) out.add(why(h,d.network));
+            } else if (pick.what() instanceof Route r && d!=null) {
+                out.add(tr("tier."+r.tier().name().toLowerCase(Locale.ROOT)));
+                out.add(tr("info.length",String.valueOf(length(r,d.routes,d.network))));
+                var origin=d.network.origin(r);
+                if (origin!=null) out.add(originText(origin,d.network));
+            } else {
+                out.add(tr("info.at",String.valueOf(pick.x()),String.valueOf(pick.z())));
+                if (pick.kind().equals("water")) out.add(tr("info.water"));
+                else if (pick.what() instanceof Integer c && c!=Integer.MIN_VALUE) {
+                    out.add(tr("info.height",String.valueOf(Column.top(c))));
+                    int slope=localSlope(pick.x(),pick.z(),Column.top(c));
+                    if (slope>=0) out.add(tr("info.slope",String.valueOf(slope)));
+                }
+            }
+            return out;
+        }
+
+        // Steepest of eight nearby slopes, over roughly one step of the road search. Never read
+        // the generator on the render thread or turn missing ground and the sea into cliffs.
+        private int localSlope(int x,int z,int height) {
+            int sx=Math.floorDiv(x,SAMPLE),sz=Math.floorDiv(z,SAMPLE);
+            int step=Math.max(1,RouteSearch.LATTICE/SAMPLE);
+            double grade=-1;
+            for (int dz=-1;dz<=1;dz++) for (int dx=-1;dx<=1;dx++) {
+                if (dx==0 && dz==0) continue;
+                int c=column(sx+dx*step,sz+dz*step);
+                if (c==Integer.MIN_VALUE || Column.wet(c)) continue;
+                grade=Math.max(grade,Math.abs(Column.top(c)-height)/(step*SAMPLE*Math.hypot(dx,dz)));
+            }
+            return grade<0?-1:(int)Math.round(Math.toDegrees(Math.atan(grade)));
+        }
+
+        private static boolean endsAt(Route r,Hub h) {
+            return r.first().kind()!=Route.End.TEE && h.center().equals(r.first().target())
+                    || r.last().kind()!=Route.End.TEE && h.center().equals(r.last().target());
+        }
+
+        // The whole road a leg belongs to: all the legs with the same origin.
+        private static int length(Route r,List<Route> routes,RoadNetwork network) {
+            var origin=network.origin(r);
+            if (origin==null) return r.length();
+            int sum=0;
+            for (Route o:routes) if (origin.equals(network.origin(o))) sum+=o.length();
+            return sum;
+        }
+
+        // Why no road reaches a place, from the roads already planned: nothing is planned for the question.
+        private Component why(Hub h,RoadNetwork network) {
+            if (!RoadConfig.ROADS.get()) return tr("why.off");
+            String refusal=null;
+            if (h.settlement()) for (Hub b:network.neighbours(h)) {
+                String r=network.refusal(h,b);
+                if (r!=null) { refusal=r; break; }
+            }
+            return tr("why."+(refusal==null?"none":whyKey(refusal,"none")));
+        }
+
+        Component placeName(Hub h,RoadNetwork network) {
+            if (h.kind()==Kind.WAYPOINT)
+                return tr((network.edits.nodes().contains(h.center())?"place.node":"place.crossroads"));
+            String label=h.label()==null?"":h.label().replace('_',' ');
+            return switch (h.kind()) {
+                case VILLAGE -> label.isEmpty() || label.equals("village")?tr("place.village")
+                        :tr("place.village_named",label);
+                case PIXIES -> tr("place.pixies");
+                case RUIN -> tr("place.ruin");
+                default -> tr("place.landmark",label);
+            };
+        }
+
+        private Component originText(RoadNetwork.Origin o,RoadNetwork network) {
+            // A drawn road: its ends are places, or spots named by where they are.
+            if (o.line().equals("path")) return tr("from.added",name(o.a().center(),network),name(o.b().center(),network));
+            String a=o.a()==null?"?":placeName(o.a(),network).getString();
+            if (o.line().equals("link") && o.b()!=null)
+                return tr((network.edits.forced(o.a(),o.b())?"from.added":"from.link"),a,placeName(o.b(),network).getString());
+            return tr("from."+o.line(),a);
+        }
+
+        // ---- the player's changes --------------------------------------------------------------------------
+
+        /** The changes made so far, in the words of the screen. */
+        public synchronized List<Component> editLines() {
+            var out=new ArrayList<Component>();
+            var d=drawn;
+            for (var e:edits) out.add(editText(e,d==null?null:d.network));
+            var at=spawnAt;
+            if (at!=null) out.add(tr("spawn.line",at.x(),at.z()));
+            return out;
+        }
+
+        /** For each change, why it laid no road; null where it did, or where it lays none. */
+        public synchronized List<Component> editProblems() {
+            var out=new ArrayList<Component>();
+            var d=drawn;
+            for (var e:edits) out.add(d==null?null:problem(e,d.network));
+            if (spawnAt!=null) out.add(null);
+            return out;
+        }
+
+        private Component problem(PlanEdits.Edit e,RoadNetwork network) {
+            switch (e.type()) {
+                case ROAD -> {
+                    Hub a=network.places.at(e.at()),b=network.places.at(e.to());
+                    if (a==null || b==null) return tr("why.gone");
+                    String r=network.refusal(a,b);
+                    return r==null?null:tr("why."+whyKey(r,"failed"));
+                }
+                case PATH -> {
+                    Boolean laid=network.pathLaid(e);
+                    if (laid==null || laid) return null;
+                    String r=network.pathRefusal(e);
+                    return tr("why."+whyKey(r==null?"":r,"failed"));
+                }
+                case BRANCH -> {
+                    var ref=e.road();
+                    if (network.places.at(e.at())==null || network.places.at(ref.a())==null
+                            || ref.b()!=null && network.places.at(ref.b())==null) return tr("why.gone");
+                    Boolean laid=network.branchLaid(e);
+                    if (laid==null || laid) return null;
+                    String r=network.branchRefusal(e);
+                    if ("road".equals(r)) return tr("why.removed");
+                    return tr("why."+whyKey(r==null?"":r,"failed"));
+                }
+                default -> { return null; }
+            }
+        }
+
+        private static String whyKey(String refusal,String otherwise) {
+            if (refusal.equals("removed")) return "removed";
+            if (refusal.startsWith("water") || refusal.startsWith("crossing") || refusal.startsWith("slanting crossing")
+                    || refusal.equals("bridge along a shore") || refusal.contains("search none at sea")) return "water";
+            if (refusal.contains("search limit") || refusal.contains("search budget")) return "limit";
+            if (refusal.contains("search")) return "failed";
+            if (refusal.equals("grade") || refusal.startsWith("switchback")) return "steep";
+            if (refusal.equals("crosses a road")) return "crosses";
+            return otherwise;
+        }
+
+        private Component editText(PlanEdits.Edit e,RoadNetwork network) {
+            return switch (e.type()) {
+                case NODE -> tr("edit.node",String.valueOf(e.at().x()),String.valueOf(e.at().z()));
+                case ROAD -> tr("edit.road",name(e.at(),network),name(e.to(),network));
+                case PATH -> tr("edit.path",tr("tier."+(e.tier()==null?"lane":e.tier().name().toLowerCase(Locale.ROOT))),
+                        name(e.at(),network),name(e.to(),network));
+                case BRANCH -> tr("edit.branch",name(e.at(),network));
+                case CUT -> e.road().b()!=null?tr("edit.cut",name(e.road().a(),network),name(e.road().b(),network))
+                        :tr("edit.cut_added",tr("line."+e.road().line()),name(e.road().a(),network));
+            };
+        }
+
+        // Keep the coordinates of a connection to a road so two such edits can be told apart.
+        private String name(Point p,RoadNetwork network) {
+            Hub h=network==null?null:network.places.at(p);
+            return h==null?p.x()+", "+p.z():placeName(h,network).getString();
+        }
+
+        /** Puts down a crossroads; null when done, otherwise why not. */
+        public synchronized Component addNode(int x,int z) {
+            var d=drawn;
+            if (d==null) return tr("edit.wait");
+            if (!shown(x,z)) return tr("edit.outside");
+            int c=GroundSurvey.of(level).estimate(x,z);
+            if (Column.wet(c) || Column.top(c)<=level.getSeaLevel()) return tr("edit.water");
+            for (Hub h:d.network.places.hubs(new Point(x,z),NODE_CLEARANCE))
+                return tr("edit.close",placeName(h,d.network));
+            return add(new PlanEdits.Edit(PlanEdits.Type.NODE,new Point(x,z),null,null));
+        }
+
+        /** Adds a road between two places. */
+        public synchronized Component addRoad(Pick from,Pick to) {
+            var d=drawn;
+            if (d==null) return tr("edit.wait");
+            if (from==null || to==null || !(from.what() instanceof Hub a) || !(to.what() instanceof Hub b)) return tr("edit.place");
+            if (a.key()==b.key()) return tr("edit.same");
+            if (!a.settlement() && !b.settlement()) return tr("edit.landmarks");
+            if (d.network.edits.forced(a,b)) return tr("edit.exists");
+            // A road taken out before comes back.
+            for (var e:edits) if (e.type()==PlanEdits.Type.CUT && e.road().names("link",a.center(),b.center())) {
+                edits.remove(e);
+                return saved();
+            }
+            for (Route r:d.routes) {
+                var o=d.network.origin(r);
+                if (o!=null && o.line().equals("link") && o.b()!=null && (o.a().key()==a.key() && o.b().key()==b.key()
+                        || o.a().key()==b.key() && o.b().key()==a.key())) return tr("edit.exists");
+            }
+            return add(new PlanEdits.Edit(PlanEdits.Type.ROAD,a.center(),b.center(),null));
+        }
+
+        /** Adds a side road from a place to a road of the plan. */
+        public synchronized Component addBranch(Pick from,Pick road) {
+            var d=drawn;
+            if (d==null) return tr("edit.wait");
+            if (from==null || !(from.what() instanceof Hub a)) return tr("edit.place");
+            if (road==null || !(road.what() instanceof Route r)) return tr("edit.road_needed");
+            var o=d.network.origin(r);
+            if (o==null || o.edit()!=null) return tr("edit.branch_on_branch");
+            if (o.a().key()==a.key() || o.b()!=null && o.b().key()==a.key()) return tr("edit.same");
+            var ref=new PlanEdits.RoadRef(o.line(),o.a().center(),o.b()==null?null:o.b().center());
+            return add(new PlanEdits.Edit(PlanEdits.Type.BRANCH,a.center(),null,ref));
+        }
+
+        /**
+         * Draws a road from one spot of the map to another: each end is the place there, the spot on a road there, or
+         * open land. Between two places it is an ordinary added road ({@link #addRoad}). Otherwise the way is looked
+         * for at once, on the plan as drawn, and the change is made only when a road can be laid: the answer is null
+         * when it was, otherwise why not.
+         */
+        public CompletableFuture<Component> addPath(Pick from,Pick to) { return addPath(from,to,"lane"); }
+
+        /** As {@link #addPath(Pick,Pick)}, a road of this kind: {@code track}, {@code lane} or {@code trunk}. */
+        public CompletableFuture<Component> addPath(Pick from,Pick to,String kind) {
+            var d=drawn;
+            if (d==null) return CompletableFuture.completedFuture(tr("edit.wait"));
+            if (from==null || to==null) return CompletableFuture.completedFuture(tr("edit.outside"));
+            var invalid=pathProblem(from,to);
+            if (invalid!=null) return CompletableFuture.completedFuture(invalid);
+            Point a=spotOf(from),b=spotOf(to);
+            if (from.place() && to.place() && kind.equals("lane")) return CompletableFuture.completedFuture(addRoad(from,to));
+            int tees=(from.road()?PlanEdits.AT_ROAD:0)|(to.road()?PlanEdits.TO_ROAD:0);
+            var tier=Route.Tier.valueOf(kind.toUpperCase(Locale.ROOT));
+            var edit=new PlanEdits.Edit(PlanEdits.Type.PATH,a,b,null,tees,tier==Route.Tier.LANE?null:tier);
+            int generation=run.get();
+            synchronized (this) {
+                if (edits.stream().anyMatch(edit::samePath)) return CompletableFuture.completedFuture(tr("edit.exists"));
+            }
+            return CompletableFuture.supplyAsync(()->{
+                var problem=checkPath(d.network,edit);
+                if (problem!=null) return problem;
+                synchronized (this) {
+                    if (decision.isDone() || generation!=run.get()) return tr("edit.wait");
+                    return add(edit);
+                }
+            },job->{ var t=new Thread(job,"Four Winds preview path"); t.setDaemon(true); t.start(); });
+        }
+
+        // A road hit wins over the terrain in pick(), including on a bridge. Use the ground under its centre.
+        public boolean overWater(Pick pick) {
+            if (!pick.road()) return pick.kind().equals("water");
+            var p=spotOf(pick);
+            int c=column(Math.floorDiv(p.x(),SAMPLE),Math.floorDiv(p.z(),SAMPLE));
+            return c!=Integer.MIN_VALUE && Column.wet(c);
+        }
+
+        // Only on the planning thread. A control point splits the line into two routes. A bridge ending in
+        // the river cannot reach both banks, and RoadCell would leave a gap even if the planner found a line.
+        private Component checkPath(RoadNetwork network,PlanEdits.Edit edit) {
+            var ground=network.ground;
+            for (Point p:edit.via()) if (Column.wet(ground.surface(p.x(),p.z()))) return tr("edit.water");
+            var legs=network.path(edit);
+            if (legs.isEmpty()) {
+                String reason=network.pathRefusal(edit);
+                if ("exists".equals(reason)) return tr("edit.exists");
+                return tr("why."+whyKey(reason==null?"":reason,"failed"));
+            }
+            for (Route r:legs) {
+                BridgeSurvey bridge=null;
+                for (int t=r.start();t<=r.end();t++) {
+                    var p=r.point(t,0);
+                    if (!Column.wet(ground.estimate(p.x(),p.z()))) continue;
+                    if (bridge==null) bridge=new BridgeSurvey(network,r);
+                    if (bridge.surveyedWet(t) && !bridge.reachesLand(t)) return tr("why.water");
+                }
+            }
+            return null;
+        }
+
+        /** Cheap checks shared by the hover hint and the command. Never start a search on mouse movement. */
+        public Component pathProblem(Pick from,Pick to) {
+            if (overWater(to) || from!=null && overWater(from)) return tr("edit.water");
+            if (from==null) return null;
+            double length=Math.sqrt(Places.distance2(spotOf(from),spotOf(to)));
+            if (length<PATH_SHORTEST) return tr("edit.too_close",String.valueOf(PATH_SHORTEST));
+            if (length>PATH_LONGEST) return tr("edit.too_far",String.valueOf(PATH_LONGEST));
+            return null;
+        }
+
+        /** The identity and editable points of a complete connection, across all its bends. */
+        public static final class Selection {
+            private final RoadNetwork.Origin origin;
+            private final PlanEdits.Edit path;
+            private Selection(RoadNetwork.Origin origin,PlanEdits.Edit path) { this.origin=origin; this.path=path; }
+            private boolean includes(RoadNetwork.Origin other) {
+                return other!=null && (origin.equals(other) || path.equals(other.edit()));
+            }
+            public int tier() { return path.tier()==null?1:rank(path.tier()); }
+            public int size() { return path.via().size(); }
+            public Pick point(int i) {
+                Point p=i<0?path.at():i>=size()?path.to():path.via().get(i);
+                return new Pick("land",p.x(),p.z(),null);
+            }
+            // Insert into the nearest segment, preserving the order of existing control points.
+            public int segment(Pick p) {
+                double best=Double.MAX_VALUE;
+                int index=0;
+                for (int i=0;i<=size();i++) {
+                    Pick a=point(i-1),b=point(i);
+                    double dx=b.x-a.x,dz=b.z-a.z;
+                    double t=Math.min(1,Math.max(0,((p.x-a.x)*dx+(p.z-a.z)*dz)/Math.max(1,dx*dx+dz*dz)));
+                    double d=Math.hypot(p.x-a.x-t*dx,p.z-a.z-t*dz);
+                    if (d<best) { best=d; index=i; }
+                }
+                return index;
+            }
+        }
+
+        public Selection select(Pick pick) {
+            var d=drawn;
+            if (d==null || pick==null || !(pick.what() instanceof Route r)) return null;
+            var o=d.network.origin(r);
+            if (o==null) return null;
+            if (o.edit()!=null && o.edit().type()==PlanEdits.Type.PATH) return new Selection(o,o.edit());
+            var chain=r.chain();
+            var a=chain.head();
+            var b=chain.tail();
+            if (a==null || b==null) return null;
+            boolean link=o.line().equals("link") && o.b()!=null;
+            Point start=link?o.a().center():a.point(),end=link?o.b().center():b.point();
+            var ref=o.edit()!=null?null:new PlanEdits.RoadRef(o.line(),o.a().center(),o.b()==null?null:o.b().center());
+            int tees=(a.kind()==Route.End.TEE?PlanEdits.AT_ROAD:0)|(b.kind()==Route.End.TEE?PlanEdits.TO_ROAD:0);
+            return new Selection(o,new PlanEdits.Edit(PlanEdits.Type.PATH,start,end,ref,tees,r.tier()));
+        }
+
+        public boolean onRoad(Selection selected,Pick pick) {
+            var d=drawn;
+            return d!=null && selected!=null && pick!=null && pick.what() instanceof Route r && selected.includes(d.network.origin(r));
+        }
+
+        /** Check a candidate off the render thread. A refused search must never remove the previous route. */
+        public CompletableFuture<Component> reshape(Selection selection,int tier,int index,Pick at,boolean insert) {
+            var d=drawn;
+            if (d==null) return CompletableFuture.completedFuture(tr("edit.wait"));
+            var p=selection.path;
+            var via=new ArrayList<>(p.via());
+            if (index>=0) {
+                if (at!=null && overWater(at)) return CompletableFuture.completedFuture(tr("edit.water"));
+                if (insert) via.add(index,spotOf(at));
+                else if (at==null) via.remove(index);
+                else via.set(index,spotOf(at));
+            }
+            var type=tier==0?Route.Tier.TRACK:tier==2?Route.Tier.TRUNK:null;
+            var candidate=new PlanEdits.Edit(PlanEdits.Type.PATH,p.at(),p.to(),p.road(),p.tees(),type,via);
+            var next=new Selection(selection.origin,candidate);
+            for (int i=0;i<=next.size();i++) {
+                var error=pathProblem(next.point(i-1),next.point(i));
+                if (error!=null) return CompletableFuture.completedFuture(error);
+            }
+            int generation=run.get();
+            return CompletableFuture.supplyAsync(()->{
+                var problem=checkPath(d.network,candidate);
+                if (problem!=null) return problem;
+                synchronized (this) {
+                    if (generation!=run.get() || decision.isDone()) return tr("edit.wait");
+                    var old=selection.origin.edit();
+                    if (old!=null && !edits.contains(old)) return tr("edit.wait");
+                    for (var e:edits) if (!e.equals(old) && candidate.samePath(e)) return tr("edit.exists");
+                    if (old!=null) edits.set(edits.indexOf(old),candidate);
+                    else edits.add(candidate);
+                    Component answer=saved();
+                    if (answer==null) revised=new Selection(new RoadNetwork.Origin("path",null,null,candidate),candidate);
+                    return answer;
+                }
+            },job->{ var t=new Thread(job,"Four Winds preview reshape"); t.setDaemon(true); t.start(); });
+        }
+
+        private volatile Selection revised;
+        public Selection revised() { return revised; }
+
+        public synchronized Pick editPosition(int index) {
+            if (index==edits.size() && spawnAt!=null) return new Pick("land",homeX(),homeZ(),null);
+            if (index<0 || index>=edits.size()) return null;
+            var e=edits.get(index);
+            var point=e.at()!=null?e.at():e.road().a();
+            return new Pick("land",point.x(),point.z(),null);
+        }
+
+        public interface Section {
+            void trace(boolean eastWest,int start,int end,java.util.function.IntUnaryOperator center);
+        }
+
+        /** A cut affects the whole connection, including bends split into several routes. */
+        public boolean traceCut(Pick pick,Section highlight) {
+            var d=drawn;
+            if (d==null || pick==null) return false;
+            if (pick.what() instanceof Hub h) return d.network.edits.nodes().contains(h.center());
+            if (!(pick.what() instanceof Route road)) return false;
+            var origin=d.network.origin(road);
+            if (origin==null) return false;
+            for (Route r:d.routes) if (origin.equals(d.network.origin(r)))
+                highlight.trace(r.eastWest(),r.start(),r.end(),r::center);
+            return true;
+        }
+
+        // The block an end of a drawn road is at: a place's centre, the middle of a road across from the spot, or the spot.
+        private static Point spotOf(Pick p) {
+            if (p.what() instanceof Hub h) return h.center();
+            if (p.what() instanceof Route r) {
+                int along=r.eastWest()?p.x():p.z();
+                along=Math.max(r.start(),Math.min(r.end(),along));
+                int c=r.center(along);
+                return r.eastWest()?new Point(along,c):new Point(c,along);
+            }
+            return new Point(p.x(),p.z());
+        }
+
+        /** Takes out a road, or a crossroads put down here; a road added here is simply dropped. */
+        public synchronized Component remove(Pick pick) {
+            var d=drawn;
+            if (d==null) return tr("edit.wait");
+            if (pick!=null && pick.what() instanceof Hub h) {
+                if (!d.network.edits.nodes().contains(h.center())) return tr("edit.not_removable");
+                dropWith(h.center());
+                return saved();
+            }
+            if (pick==null || !(pick.what() instanceof Route r)) return tr("edit.not_removable");
+            var o=d.network.origin(r);
+            if (o==null) return tr("edit.not_removable");
+            if (o.edit()!=null) {
+                if (!edits.remove(o.edit())) return tr("edit.wait");
+                if (o.edit().type()==PlanEdits.Type.PATH && o.edit().road()!=null)
+                    edits.add(new PlanEdits.Edit(PlanEdits.Type.CUT,null,null,o.edit().road()));
+                return saved();
+            }
+            if (o.line().equals("link") && o.b()!=null && d.network.edits.forced(o.a(),o.b())) {
+                edits.removeIf(e->e.type()==PlanEdits.Type.ROAD && (e.at().equals(o.a().center()) && e.to().equals(o.b().center())
+                        || e.at().equals(o.b().center()) && e.to().equals(o.a().center())));
+                return saved();
+            }
+            var ref=new PlanEdits.RoadRef(o.line(),o.a().center(),o.b()==null?null:o.b().center());
+            return add(new PlanEdits.Edit(PlanEdits.Type.CUT,null,null,ref));
+        }
+
+        // A crossroads goes with every change that leads to it.
+        private void dropWith(Point p) {
+            edits.removeIf(e->p.equals(e.at()) || p.equals(e.to()) || e.road()!=null && (p.equals(e.road().a()) || p.equals(e.road().b())));
+        }
+
+        /** Takes back the last action; with none taken here (changes kept from before), drops the last change. */
+        public synchronized Component undo() {
+            if (!canUndo()) return tr("edits.none");
+            boolean previous=!history.isEmpty();
+            if (previous) restore(history.peek());
+            else if (edits.isEmpty()) spawnAt=null;
+            else {
+                var gone=edits.remove(edits.size()-1);
+                if (gone.type()==PlanEdits.Type.NODE) dropWith(gone.at());
+            }
+            var before=new Snapshot(current,currentSpawn);
+            var error=commit();
+            if (error!=null) return error;
+            if (previous) history.pop();
+            future.push(before);
+            return null;
+        }
+
+        public synchronized Component redo() {
+            if (future.isEmpty()) return null;
+            var before=new Snapshot(current,currentSpawn);
+            restore(future.peek());
+            var error=commit();
+            if (error!=null) return error;
+            future.pop();
+            pushHistory(before);
+            return null;
+        }
+
+        public synchronized boolean canUndo() { return !history.isEmpty() || !edits.isEmpty() || spawnAt!=null; }
+        public synchronized boolean canRedo() { return !future.isEmpty(); }
+
+        private void restore(Snapshot snapshot) {
+            spawnAt=snapshot.spawn();
+            edits.clear();
+            edits.addAll(snapshot.list());
+        }
+
+        /** Drops one change, counted from 0. */
+        public synchronized Component removeEdit(int index) {
+            if (index==edits.size() && spawnAt!=null) return setSpawn(null);
+            if (index<0 || index>=edits.size()) return tr("edits.none");
+            var gone=edits.remove(index);
+            if (gone.type()==PlanEdits.Type.NODE) dropWith(gone.at());
+            return saved();
+        }
+
+        /** Drops every change. */
+        public synchronized Component clearEdits() {
+            if (edits.isEmpty()) return setSpawn(null);
+            spawnAt=null;
+            edits.clear();
+            return saved();
+        }
+
+        /** The places on the map of one kind (village, waypoint, landmark...), nearest the spawn first. */
+        public List<Pick> places(String kind) {
+            var out=new ArrayList<Pick>();
+            var d=drawn;
+            if (d==null) return out;
+            for (Hub h:d.hubs) if (h.kind().name().equalsIgnoreCase(kind)) out.add(new Pick("place",h.center().x(),h.center().z(),h));
+            out.sort(Comparator.comparingLong(p->Places.distance2(new Point(p.x(),p.z()),spawn)));
+            return out;
+        }
+
+        /** Roads on the map, at the middle of each leg: the player's own ({@code added}) or the plan's. */
+        public List<Pick> roads(boolean added) {
+            var out=new ArrayList<Pick>();
+            var d=drawn;
+            if (d==null) return out;
+            for (Route r:d.routes) {
+                var o=d.network.origin(r);
+                if (o==null) continue;
+                boolean mine=o.edit()!=null || o.line().equals("link") && o.b()!=null && d.network.edits.forced(o.a(),o.b());
+                if (mine!=added) continue;
+                int t=(r.start()+r.end())/2,c=r.center(t);
+                out.add(new Pick("road",r.eastWest()?t:c,r.eastWest()?c:t,r));
+            }
+            out.sort(Comparator.comparingLong(p->Places.distance2(new Point(p.x(),p.z()),spawn)));
+            return out;
+        }
+
+        /** The pixel of the map a block is on. */
+        public int pixelX(int x) { return Math.floorDiv(x-minX,PIXEL); }
+        public int pixelZ(int z) { return Math.floorDiv(z-minZ,PIXEL); }
+
+        /** How many changes there are. */
+        /** Where the plan started: the generator's spawn target. */
+        public int spawnX() { return spawn.x(); }
+        public int spawnZ() { return spawn.z(); }
+
+        public int homeX() { var point=spawnAt; return point==null?spawn.x():point.x(); }
+        public int homeZ() { var point=spawnAt; return point==null?spawn.z():point.z(); }
+
+        public synchronized int edits() { return edits.size()+(spawnAt==null?0:1); }
+
+        /** Puts the world spawn at a pick on land; null puts it back where the game chooses it. */
+        public synchronized Component setSpawn(Pick pick) {
+            if (pick!=null && spawnBlocked(pick)) return tr("spawn.water");
+            spawnAt=pick==null?null:new Point(pick.x(),pick.z());
+            return saved();
+        }
+
+        public boolean spawnBlocked(Pick pick) {
+            if (overWater(pick)) return true;
+            int c=column(Math.floorDiv(pick.x(),SAMPLE),Math.floorDiv(pick.z(),SAMPLE));
+            return c!=Integer.MIN_VALUE && Column.wet(c);
+        }
+
+        private volatile Path exportedFile;
+
+        /** A successful export includes finding the same file already on disk. */
+        public boolean exported() { return exportedFile!=null; }
+        public Path exportedFile() { return exportedFile; }
+
+        /** Where the player put the world spawn; null for where the game chooses it. */
+        public Point chosenSpawn() { return spawnAt; }
+
+        /**
+         * Writes the plan as it stands, with the seed, the settings of the roads and the spawn, to a file a dedicated
+         * server makes the same world with; see {@link RoadPlans}. Says where it went.
+         */
+        public synchronized Component export() {
+            var settings=new LinkedHashMap<String,String>();
+            for (var key:RoadConfig.all()) if (SettingsPresets.inPreset(key)) settings.put(key.name,text(key));
+            String name=server.getWorldData().getLevelName();
+            try {
+                var result=RoadPlans.export(name,root.getFileName().toString(),level.getSeed(),spawnAt,settings,List.copyOf(edits));
+                exportedFile=result.file().toAbsolutePath().normalize();
+                if (!result.written()) return tr("export.unchanged");
+                LOG.info("Preview: the plan is exported to {}",exportedFile);
+                return tr("export.done",exportedFile.getFileName().toString());
+            } catch (IOException | RuntimeException e) {
+                LOG.warn("Preview: could not export the plan",e);
+                exportedFile=null;
+                return tr("export.failed");
+            }
+        }
+
+        private Component add(PlanEdits.Edit edit) {
+            edits.add(edit);
+            return saved();
+        }
+
+        private void pushHistory(Snapshot snapshot) {
+            history.push(snapshot);
+            while (history.size()>HISTORY) history.removeLast();
+        }
+
+        private Component saved() {
+            if (edits.equals(current) && java.util.Objects.equals(spawnAt,currentSpawn)) return null;
+            var before=new Snapshot(current,currentSpawn);
+            var error=commit();
+            if (error!=null) return error;
+            future.clear();
+            pushHistory(before);
+            return null;
+        }
+
+        // The list is staged under the session lock. Commit to disk before publishing a revision or
+        // moving either history stack. A failed write must also roll back a combined Clear + spawn.
+        private Component commit() {
+            boolean roads=!edits.equals(current);
+            if (roads) {
+                var world=WorldSettings.current();
+                try {
+                    if (world==null || !world.folder.startsWith(root)) throw new IOException("World no longer open");
+                    PlanEdits.write(world.folder,edits);
+                } catch (IOException | SecurityException e) {
+                    restore(new Snapshot(current,currentSpawn));
+                    LOG.warn("Preview: could not write the changes to the plan",e);
+                    return tr("edit.unsaved");
+                }
+                current=List.copyOf(edits);
+            }
+            currentSpawn=spawnAt;
+            version.incrementAndGet();
+            if (roads) {
+                boolean drawn=new PlanEdits(current).besidesPathsAndCuts().equals(new PlanEdits(plannedEdits).besidesPathsAndCuts());
+                var texts=new ArrayList<String>();
+                for (var e:current) texts.add(e.text());
+                LOG.info("Preview: {} changes to the plan: {}",current.size(),texts);
+                replan(drawn);
+            }
+            return null;
+        }
+
+        // ---- the console's words for the same --------------------------------------------------------------
+
+        /** The places on the map nearest the spawn, with where they are: what the console's commands need. */
+        List<Component> placeLines(int max) {
+            var out=new ArrayList<Component>();
+            var d=drawn;
+            if (d==null) return out;
+            var hubs=new ArrayList<>(d.hubs);
+            hubs.sort(Comparator.comparingLong(h->Places.distance2(h.center(),spawn)));
+            for (Hub h:hubs.subList(0,Math.min(max,hubs.size())))
+                out.add(placeName(h,d.network).copy().append(" - ")
+                        .append(tr("info.at",String.valueOf(h.center().x()),String.valueOf(h.center().z()))));
+            return out;
+        }
+
+        /** The roads nearest the spawn, one line for each, with a spot on it. */
+        List<Component> roadLines(int max) {
+            var out=new ArrayList<Component>();
+            var d=drawn;
+            if (d==null) return out;
+            var seen=new java.util.HashSet<Object>();
+            for (Pick p:allRoads()) {
+                Route r=(Route)p.what();
+                var o=d.network.origin(r);
+                if (!seen.add(o==null?r:o)) continue;
+                var line=tr("tier."+r.tier().name().toLowerCase(Locale.ROOT)).copy();
+                if (o!=null) line.append(", ").append(originText(o,d.network));
+                out.add(line.append(" - ").append(tr("info.at",String.valueOf(p.x()),String.valueOf(p.z()))));
+                if (out.size()>=max) break;
+            }
+            return out;
+        }
+
+        private List<Pick> allRoads() {
+            var all=new ArrayList<Pick>(roads(true));
+            all.addAll(roads(false));
+            all.sort(Comparator.comparingLong(p->Places.distance2(new Point(p.x(),p.z()),spawn)));
+            return all;
+        }
+
+        // The place nearest to the two numbers at w[i] and w[i+1], within 64 blocks.
+        Pick near(String[] w,int i) {
+            var at=new Point(Integer.parseInt(w[i]),Integer.parseInt(w[i+1]));
+            var d=drawn;
+            Hub best=null;
+            if (d!=null) for (Hub h:d.hubs)
+                if (best==null || Places.distance2(h.center(),at)<Places.distance2(best.center(),at)) best=h;
+            return best==null || Places.distance2(best.center(),at)>64L*64?null:new Pick("place",best.center().x(),best.center().z(),best);
+        }
+
+        // What lies at the two numbers at w[i] and w[i+1]: a place within 64 blocks, a road within 32, or the spot.
+        Pick spot(String[] w,int i) {
+            var place=near(w,i);
+            if (place!=null) return place;
+            var road=nearRoad(w,i);
+            if (road!=null) return road;
+            int x=Integer.parseInt(w[i]),z=Integer.parseInt(w[i+1]);
+            int c=GroundSurvey.of(level).estimate(x,z);
+            return new Pick(Column.wet(c)?"water":"land",x,z,c);
+        }
+
+        // The road passing nearest to the two numbers at w[i] and w[i+1], within 32 blocks.
+        Pick nearRoad(String[] w,int i) {
+            int x=Integer.parseInt(w[i]),z=Integer.parseInt(w[i+1]);
+            var d=drawn;
+            if (d==null) return null;
+            Route best=null;
+            int bestGap=33;
+            for (Route r:d.routes) {
+                int along=r.eastWest()?x:z,across=r.eastWest()?z:x;
+                if (!r.contains(along)) continue;
+                int gap=Math.abs(r.center(along)-across);
+                if (gap<bestGap) { bestGap=gap; best=r; }
+            }
+            return best==null?null:new Pick("road",x,z,best);
+        }
+
+        // Once the plan is drawn again, writes the map and says so.
+        void afterChange(Reply out) {
+            var thread=new Thread(()->{
+                try {
+                    while (busy) Thread.sleep(250);
+                    write(null,false);
+                    out.ok(tr("console.drawn",status,root.resolve(PNG).toString()),false);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (IOException e) {
+                    LOG.warn("Preview: could not write the map",e);
+                }
+            },"Four Winds preview map");
+            thread.setDaemon(true);
+            thread.start();
+        }
+
+        /** The player's answer: create the world, or go back. */
+        public void decide(boolean create) { decision.complete(create); }
+
+        private Object directoryKey() {
+            try {
+                var attrs=Files.readAttributes(root,java.nio.file.attribute.BasicFileAttributes.class,
+                        java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                if (!attrs.isDirectory() || attrs.isSymbolicLink()) return null;
+                return attrs.fileKey()!=null?attrs.fileKey():attrs.creationTime();
+            } catch (IOException | SecurityException e) {
+                return null;
+            }
+        }
+
+        private synchronized void discardIfEmpty() {
+            if (freshDirectory==null || !server.isShutdown() || !freshDirectory.equals(directoryKey())) return;
+            try {
+                List<Path> paths;
+                try (var files=Files.walk(root)) {
+                    paths=files.sorted(Comparator.reverseOrder()).collect(java.util.stream.Collectors.toList());
+                }
+                if (!emptyPreview(paths,root)) return;
+                for (Path p:paths) Files.deleteIfExists(p);
+                LOG.info("Preview: the world {} was removed",root.getFileName());
+            } catch (IOException | java.io.UncheckedIOException | SecurityException e) {
+                LOG.warn("Preview: could not remove {}",root,e);
+            }
+        }
+
+        /** On Back the game must finish shutting down before the disposable save can go. */
+        public void dropWorld() {
+            if (server.isDedicatedServer() && freshDirectory!=null)
+                Runtime.getRuntime().addShutdownHook(new Thread(this::discardIfEmpty,"Four Winds preview cleanup at exit"));
+            server.halt(false);
+            if (freshDirectory==null) return;
+            new Thread(()->{
+                for (int i=0;i<600 && !server.isShutdown();i++) {
+                    try { Thread.sleep(100); } catch (InterruptedException e) { return; }
+                }
+                discardIfEmpty();
+            },"Four Winds preview cleanup").start();
+        }
+    }
+
+    // Ink for the roads and places. Roads the player added are orange.
+    private static final int UNKNOWN=0xFF2A2A2A, BLACK=0xFF191919, WHITE=0xFFFFFFFF;
+    private static final int RING=0xFFE3CFAD, OWN_FILL=0xFFE28140, DOT=0xFF493627;
+    // Points each side a road's centre line is averaged over (every 2 blocks).
+    private static final int SMOOTH=6;
+    private static final int TRUNK=shade(0x664C33,220), LANE=shade(0x8F7748,180), TRACK=shade(0x976D4D,220),
+            ADDED=shade(0xD87F33,255), ROOF=shade(0x993333,180), WALL=shade(0x664C33,180), WALL_LIGHT=shade(0xF7E9A3,220),
+            LANDMARK=shade(0x7F3FB2,220);
+
+    private static int shade(int rgb,int light) {
+        int r=((rgb>>16)&255)*light/255,g=((rgb>>8)&255)*light/255,b=(rgb&255)*light/255;
+        return 0xff000000|r<<16|g<<8|b;
+    }
+
+    // The same road gives the same line in every run, whatever its id.
+    static String signature(Route r) {
+        int hash=1;
+        for (int t=r.start();t<=r.end();t++) hash=31*hash+r.center(t);
+        return r.tier()+" "+(r.eastWest()?"EW":"NS")+" "+r.start()+".."+r.end()+" "+Integer.toHexString(hash);
+    }
+}

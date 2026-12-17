@@ -1,0 +1,144 @@
+{
+  "nav": {
+    "home": "Inicio",
+    "tools": "Pisones",
+    "roads": "Caminos",
+    "mods": "Compatibilidad",
+    "editor": "Editor de caminos",
+    "install": "Instalación"
+  },
+  "ui": {
+    "get": "Descargar",
+    "watch": "Ver en el juego",
+    "language": "Idioma",
+    "search": "Buscar en la guía",
+    "empty": "Sin resultados. Prueba con menos palabras.",
+    "close": "Cerrar",
+    "gallery": "Galería",
+    "menu": "Menú",
+    "guide": "Guía del jugador",
+    "issue": "Informar de un error"
+  },
+  "field": {
+    "tool": "Herramienta",
+    "surface": "Pavimento",
+    "length": "Longitud",
+    "width": "Anchura",
+    "material": "Material",
+    "blocks": "bloques",
+    "recipe": "Recetas",
+    "version": "Versión del juego",
+    "loader": "Cargador",
+    "estimate": "Consumo estimado"
+  },
+  "title": {
+    "home": "Mod de Minecraft para construir caminos y conectar aldeas",
+    "tools": "Construye caminos al andar",
+    "roads": "Caminos entre aldeas en Minecraft",
+    "mods": "Compatibilidad con otros mods",
+    "editor": "Traza caminos en el mapa",
+    "install": "Descargar e instalar Four Winds Roadworks"
+  },
+  "lead": {
+    "home": "Con un pisón puedes adoquinar una calle entera de una pasada. Four Winds genera caminos entre las aldeas de Minecraft, con puentes, señales y alguna que otra posada.",
+    "tools": "Con el pisón pavimentas todo el ancho de una calle de una sola pasada. Une tu base con la aldea o adoquina la plaza.",
+    "roads": "Al generarse el mundo, Four Winds conecta aldeas y cruces. Los senderos llevan a templos, puestos de saqueadores y cabañas de brujas.",
+    "mods": "Cómo se conectan las estructuras, qué cambia según el bioma y cómo gestionar las obras en un servidor.",
+    "editor": "Examina el terreno cerca del punto de aparición y añade o elimina caminos antes de crear el mundo.",
+    "install": "Elige tu versión de Minecraft Java Edition y el cargador. Los enlaces descargan el JAR oficial de GitHub."
+  },
+  "shot": {
+    "cairn": "Túmulo de piedras en la sabana",
+    "bridge": "Puente de piedra sobre un río",
+    "gate": "Camino a la entrada de una aldea",
+    "inn": "Posada al anochecer",
+    "walk": "Un pisón de hierro adoquina un prado",
+    "surfaces": "De izquierda a derecha, ladrillos de piedra, adoquines, grava y tierra",
+    "map": "Red de caminos de un mundo guardado",
+    "plan": "Editor de caminos antes de crear el mundo"
+  },
+  "build": {
+    "use": "Lleva material en el inventario. Haz clic derecho con el pisón, recorre la ruta y vuelve a hacer clic derecho para terminar. El camino sigue tus giros.",
+    "upgrade": "Para ensanchar el camino de tierra de la granja, recórrelo con el pisón de hierro y adoquines. Puedes mejorar los caminos de pisones de nivel inferior.",
+    "terrain": "El pisón sigue el terreno y evita cultivos, calles de aldeas y caminos generados. Los de hierro y diamante también trabajan sobre roca natural.",
+    "repair": "Repáralo en un yunque con el material de fabricación. Admite Irrompibilidad y Reparación.",
+    "cost": "En supervivencia se gasta por defecto una unidad por bloque. El cálculo es para un tramo recto. Las curvas y los desniveles pueden alterar el consumo.",
+    "pack": "La mochila de pavimentador guarda nueve pilas. Primero se gasta el material suelto."
+  },
+  "craft": {
+    "tool": "Coloca un palo en el centro y otro debajo. Pon troncos, roca, lingotes de hierro o diamantes encima y a ambos lados del centro.",
+    "roadbed": "Mezcla tierra, arena y grava.",
+    "setts": "Dos bloques de roca sobre dos de zahorra.",
+    "bricks": "Dos ladrillos de piedra sobre dos adoquines.",
+    "pack": "Hilo en las dos esquinas superiores y cuero en las otras seis casillas exteriores. Deja el centro vacío."
+  },
+  "trip": {
+    "signs": "Las señales indican destinos y distancias en bloques. Los caminos locales llevan a las aldeas y las vías anchas conectan cruces lejanos.",
+    "style": "Los caminos rodean lagos y suben en zigzag. Busca troncos en los humedales, surcos de arenisca en el desierto y postes en la nieve.",
+    "stops": "Puedes encontrar un pozo en un cruce, una posada con establo o un puente de madera o piedra en un paso estrecho del río.",
+    "speed": "Por defecto avanzas un 15 % más rápido a pie o a caballo por los caminos generados. No se aplica en aldeas, caminos de pisón ni rutas anteriores a 0.4.0.",
+    "legacy": "Los mundos nuevos de 1.16.5 en adelante usan la red completa. Los mundos existentes de 1.16.5 conservan sus caminos.",
+    "config": "Para usar solo los pisones, configura roads=false antes de crear el mundo. Con roadSpeedBonus=0 desactivas la bonificación de velocidad."
+  },
+  "setup": {
+    "choose": "Comprueba versión y cargador. Haz una copia del mundo antes de actualizar.",
+    "install": "Guarda el JAR en la carpeta mods del perfil, quita versiones anteriores del mod e inicia ese perfil.",
+    "fabric": "En Fabric para 1.16.5 o posterior instala también la versión correspondiente de Fabric API.",
+    "save": "Puedes construir en cuanto entres. Los caminos automáticos solo aparecen en zonas nuevas del mundo principal. Explora más allá de las que ya conoces.",
+    "server": "Instala la misma versión en el servidor y en cada cliente. Legacy Fabric 1.12.2 no incluye pisones.",
+    "help": "Si no arranca, revisa las dependencias. Adjunta al informe la versión del juego, el cargador y el registro de inicio."
+  },
+  "compat": {
+    "places": "Los caminos pueden llegar a aldeas de Towns and Towers y tabernas de Dungeons and Taverns si quedan cerca de la red.",
+    "biomes": "Con Terralith y Biomes O’ Plenty el pavimento depende del bioma. Con Tectonic la ruta sigue el relieve.",
+    "tfc": "TerraFirmaCraft no incluye las aldeas del juego base. Busca rutas entre cruces y estructuras de otros mods.",
+    "via": "Via Romana permite viajes rápidos por caminos de pisón. La edición antigua para Forge 1.19.2 reconoce sobre todo vías principales pavimentadas.",
+    "packs": "Puedes incluir el mod en tu pack. En versiones compatibles, añade asentamientos, puntos de interés y ruinas con estas etiquetas de estructuras.",
+    "server": "Los pisones respetan los permisos de construcción. Los operadores pueden detenerlos con /fourwinds rammers off. El registro indica quién construyó cada tramo."
+  },
+  "preview": {
+    "status": "El editor está disponible a partir de Minecraft 1.16.5. Las dos versiones para 1.12.2 conservan la red anterior.",
+    "route": "Pulsa R y elige el tipo de camino con 1, 2 o 3. Marca dos puntos en tierra, aldeas o caminos, separados entre 24 y 3200 bloques. El editor buscará una ruta.",
+    "remove": "Pulsa X y selecciona un camino para borrarlo. Ctrl+Z deshace cambios y Ctrl+Y los rehace.",
+    "spawn": "Pulsa P y haz clic en tierra para mover el punto de aparición. Inicio centra el mapa allí.",
+    "export": "Ctrl+S guarda el archivo .roadplan. Cópialo en la misma carpeta del servidor. Usa la misma semilla, ajustes de generación y mods al crear el mundo.",
+    "maps": "El vendedor ambulante y los cartógrafos de nivel aprendiz o superior pueden vender mapas de caminos cercanos, incluso de zonas sin explorar.",
+    "signs": "Coloca un cartel sobre un palo. Ponle nombre en un yunque, agáchate y úsalo sobre un bloque de tu casa. Coloca la señal en un cruce para indicar el camino de vuelta."
+  },
+  "misc": {
+    "see": "Más información",
+    "seed": "Semilla del mundo",
+    "disclosure": "Desarrollado con ayuda de IA. Imágenes y vídeo capturados en Minecraft.",
+    "dev": "En desarrollo",
+    "copied": "Copiado",
+    "newfaq": "¿Hace falta instalarlo en el servidor?",
+    "oldfaq": "¿Funciona en un mundo existente?",
+    "toolsfaq": "¿Puedo desactivar la generación de caminos?",
+    "release": "Versión actual"
+  },
+  "story": {
+    "heading": "De sendero a calle empedrada",
+    "tools": "Con tres troncos y dos palos fabricas un pisón de madera. Te servirá para abrir un camino de tierra hasta la mina. Si acaban construyendo casas a los lados, vuelve a recorrerlo con un pisón de hierro y adoquines. El sendero de tres bloques se convierte en una calle de cinco.",
+    "toolsMore": "Cómo fabricar un pisón",
+    "roadsTitle": "De aldea en aldea",
+    "roads": "Las señales indican cuánto queda para llegar a la siguiente aldea. En los viajes largos puedes dar con una posada con establo. Si tomas el sendero que se interna en el pantano, quizá llegues a la cabaña de una bruja.",
+    "signpost": "Un cartógrafo y un caballo junto a la señal de un cruce",
+    "roadsMore": "Adónde lleva cada camino",
+    "editorTitle": "Un camino al futuro puerto",
+    "editor": "Antes de crear el mundo del servidor, puedes elegir una bahía en el mapa, trazar un camino desde la aldea más cercana y colocar el punto de aparición donde piensas construir el muelle.",
+    "editorMore": "Cómo usar el plano en un servidor",
+    "calculator": "Calcular materiales",
+    "how": "Tu primer camino",
+    "upgrade": "Cómo ensanchar un camino",
+    "care": "Reparación y encantamientos",
+    "bridge": "Puentes y posadas",
+    "bonus": "Velocidad a pie y a caballo",
+    "addRoad": "Añadir un camino",
+    "server": "Llevar el plano al servidor",
+    "dirt": "Tierra compactada",
+    "gravel": "Grava",
+    "stone": "Adoquines",
+    "bricks": "Ladrillos de piedra",
+    "swing": "La señal se balancea si la rozas con la cabeza."
+  }
+}

@@ -2,6 +2,7 @@ package dev.fourwinds.roads;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import it.unimi.dsi.fastutil.longs.Long2ShortOpenHashMap;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -26,7 +27,11 @@ final class GroundSurvey {
     private final int sea;
     private final boolean tfc;
     private final Cache<Long,short[]> tiles=CacheBuilder.newBuilder().maximumSize(12288).build();
-    private final Map<Long,Short> coarse=new ConcurrentHashMap<>();
+    // Planning a wide map used to empty the whole height cache repeatedly. Keep a bounded set of
+    // primitive maps instead. Threads sampling different columns share results without one global lock.
+    private static final int STRIPES=128;
+    private static final short MISSING=Short.MIN_VALUE;
+    private final Long2ShortOpenHashMap[] coarse=new Long2ShortOpenHashMap[STRIPES];
     private final Map<Long,String> quarries=new ConcurrentHashMap<>();
     private volatile Boolean noise;
     private volatile Method chunkData, surfaceRock, rawBlock;
@@ -34,6 +39,10 @@ final class GroundSurvey {
 
     private GroundSurvey(ServerLevel level) {
         world=new WorldRef(level);
+        for (int i=0;i<coarse.length;i++) {
+            coarse[i]=new Long2ShortOpenHashMap();
+            coarse[i].defaultReturnValue(MISSING);
+        }
         sea=level.getSeaLevel();
         tfc=RoadMaterials.isTfc(level);
     }
@@ -61,14 +70,28 @@ final class GroundSurvey {
      */
     int estimate(int x,int z) {
         long key=Column.key(x,z);
-        Short known=coarse.get(key);
-        if (known!=null) return known;
-        int y=Boolean.FALSE.equals(noise)?Integer.MIN_VALUE:RoadVersion.surfaceEstimate(world.get(),x,z);
-        // A heightmap generator answers for a single column directly.
-        int value=y==Integer.MIN_VALUE?sample(x,z):flooded(y);
-        if (coarse.size()>262144) coarse.clear();
-        coarse.put(key,(short)value);
+        var stripe=coarse[(int)(it.unimi.dsi.fastutil.HashCommon.mix(key)>>>32)&(STRIPES-1)];
+        synchronized (stripe) {
+            short known=stripe.get(key);
+            if (known!=MISSING) return known;
+        }
+        int value=readEstimate(x,z);
+        synchronized (stripe) {
+            if (stripe.size()>=8192) stripe.clear();
+            stripe.put(key,(short)value);
+        }
         return value;
+    }
+
+    // Share the search lattice with the preview. Fine cartographic detail is used only by the map.
+    int estimateOnce(int x,int z) {
+        return ((x|z)&7)==0?estimate(x,z):readEstimate(x,z);
+    }
+
+    private int readEstimate(int x,int z) {
+        int c=Boolean.FALSE.equals(noise)?Integer.MIN_VALUE:RoadVersion.surfaceEstimate(world.get(),x,z);
+        if (c==Integer.MIN_VALUE) return sample(x,z);
+        return Column.wet(c)?c:flooded(Column.top(c));
     }
 
     private short[] tile(int cx,int cz) {

@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.feature.ConfiguredStructureFeature;
@@ -59,5 +60,25 @@ final class RoadVersion {
         return true;
     }
 
-    static int surfaceEstimate(ServerLevel level, int x, int z) { return Integer.MIN_VALUE; }
+    // Vanilla's two getBaseHeight calls traverse the same column. At the first non-air block
+    // we already know whether the ocean floor is lower. Keep custom generators on their own API.
+    static int surfaceEstimate(ServerLevel level, int x, int z) {
+        var generator = level.getChunkSource().getGenerator();
+        if (generator.getClass() != NoiseBasedChunkGenerator.class) return Integer.MIN_VALUE;
+        var noise = (NoiseFillInvoker) (Object) generator;
+        var shape = noise.fourwinds$settings().value().noiseSettings();
+        int bottom = Math.max(shape.minY(), level.getMinBuildHeight());
+        int top = Math.min(shape.minY() + shape.height(), level.getMaxBuildHeight());
+        int cell = shape.getCellHeight(), count = Math.floorDiv(top - bottom, cell);
+        if (count <= 0) return Integer.MIN_VALUE;
+        var surface = Heightmap.Types.WORLD_SURFACE_WG.isOpaque();
+        var floor = Heightmap.Types.OCEAN_FLOOR_WG.isOpaque();
+        boolean[] wet = {false};
+        var height = noise.fourwinds$column(x, z, null, state -> {
+            if (!surface.test(state)) return false;
+            wet[0] = !floor.test(state);
+            return true;
+        }, Math.floorDiv(bottom, cell), count);
+        return Column.pack(height.orElse(level.getMinBuildHeight()) - 1, wet[0]);
+    }
 }

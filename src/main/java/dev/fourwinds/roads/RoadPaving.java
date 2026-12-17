@@ -97,7 +97,7 @@ final class RoadPaving {
             }
             if (sandy) paving=c.ground().state().is(Blocks.RED_SAND)?Blocks.RED_SAND:Blocks.SAND;
             else if (bareRock) paving=tread==Tread.GRAVEL?Blocks.GRAVEL:Blocks.COBBLESTONE;
-            else paving=tread==Tread.GRAVEL?Blocks.GRAVEL:tread==Tread.PATH?Blocks.DIRT_PATH:Blocks.COARSE_DIRT;
+            else paving=tread==Tread.GRAVEL?Blocks.GRAVEL:tread==Tread.PATH?RoadCompat.DIRT_PATH:Blocks.COARSE_DIRT;
         } else {
             grade=Math.max(level,GRAVELLED);
             if (grade==GRAVELLED && !c.junction() && !stoneBed && !sandy && !wheel && c.edgeTile() && patch<24 && grassy && c.ground().y()==c.y()) {
@@ -107,14 +107,14 @@ final class RoadPaving {
             paving=paving(c,grade,sandy,stoneBed,wheel,patch,age,salt);
         }
         // Loose stone needs a bed, and a trodden tread over a cave pocket gets a stone course beneath it.
-        if ((paving instanceof FallingBlock || paving==Blocks.DIRT_PATH || paving==Blocks.COARSE_DIRT)
+        if ((paving instanceof FallingBlock || paving==RoadCompat.DIRT_PATH || paving==Blocks.COARSE_DIRT)
                 && RoadApi.replaceable(terrain.level.getBlockState(floor.below())))
             terrain.put(c.p(),c.y()-1,footing);
         // Setts and dressed stone beside a bridge are cut from the same rock as its deck.
         var deckStone=!sandy && grade>=PAVED?terrain.survey(c.route()).palette(c.t()):null;
         var light=RoadMaterials.withSoil((deckStone!=null?deckStone:terrain.materials).state(floorState(c,paving)),soil);
         terrain.level.setBlock(floor,light,2);
-        if (soil!=null && (paving==Blocks.DIRT_PATH || paving==Blocks.COARSE_DIRT
+        if (soil!=null && (paving==RoadCompat.DIRT_PATH || paving==Blocks.COARSE_DIRT
                 || paving==RoadGame.EARTH_STAIRS || paving==RoadGame.EARTH_SLAB)) {
             terrain.clearance.soilFinish(terrain.level,floor,c.ground().y(),light,light);
         }
@@ -157,11 +157,11 @@ final class RoadPaving {
         // its heart, and here and there a hole has been filled with a cobble. Nothing lines up along the road.
         boolean lane=c.route().width()<5;
         int worn=bare+(age-50)/4;
-        if (worn>86) return Blocks.DIRT_PATH;
+        if (worn>86) return RoadCompat.DIRT_PATH;
         if (worn>(c.edgeTile()?52:68)) return Blocks.COARSE_DIRT;
         if (c.edgeTile()) return !lane && mend>82?Blocks.MOSSY_COBBLESTONE:Blocks.GRAVEL;
         if (lane) return mend>84 && sett<60?Blocks.COBBLESTONE:Blocks.GRAVEL;
         // A main road is metalled: broken stone packed into the gravel, thickest where it was last mended.
-        return mend>58?(sett<14?Blocks.TUFF:Blocks.COBBLESTONE):Blocks.GRAVEL;
+        return mend>58?(sett<14?RoadCompat.TUFF:Blocks.COBBLESTONE):Blocks.GRAVEL;
     }
 }

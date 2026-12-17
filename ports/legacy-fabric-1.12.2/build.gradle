@@ -25,9 +25,10 @@ sourceSets.main.java {
             'dev/fourwinds/roads/RoadLaying.java'
 }
 tasks.named('compileJava') {
+    // The frozen WaysidePlan for both 1.12.2 builds lives in legacy-common.
     source fileTree('../../src/main/java') {
         include 'dev/fourwinds/roads/RoadLayout.java', 'dev/fourwinds/roads/RoadSection.java',
-                'dev/fourwinds/roads/BridgeBay.java', 'dev/fourwinds/roads/WaysidePlan.java'
+                'dev/fourwinds/roads/BridgeBay.java'
     }
 }
 processResources {

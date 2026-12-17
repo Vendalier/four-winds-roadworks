@@ -48,6 +48,11 @@ public final class RoadGame {
         return known.resolver().getNoiseBiome(x, y, z);
     }
     /** Where the world generator looks for the spawn point, worked out from the seed alone. */
+    /** Moves the world spawn, before the spawn area is made. */
+    static void setSpawn(ServerLevel level, BlockPos pos) {
+        level.setRespawnData(net.minecraft.world.level.storage.LevelData.RespawnData.of(level.dimension(), pos, 0.0F, 0.0F));
+    }
+
     static BlockPos spawnTarget(ServerLevel level) {
         var chunks = level.getChunkSource();
         var origin = chunks.getGenerator().getOrigin(chunks.randomState());

@@ -1,0 +1,97 @@
+{% set chapters = {
+'tools': [('surfaces',t.field.surface),('recipes',t.field.recipe),('materials',t.story.calculator),('upgrade',t.story.upgrade),('repair',t.story.care)],
+'roads': [('bridges',t.story.bridge),('travel',t.story.bonus),('world',t.misc.seed),('generation',t.misc.toolsfaq)],
+'mods': [('tfc','TerraFirmaCraft'),('via-romana','Via Romana'),('server',t.misc.newfaq)],
+'editor': [('route',t.story.addRoad),('server',t.story.server)]
+} %}
+{% if p in chapters %}
+<nav class="jump" aria-label="{{ t.nav[p] }}">
+{% for target,label in chapters[p] %}<a href="#{{ target }}">{{ label }}</a>{% endfor %}
+</nav>
+{% endif %}
+{% if p=='tools' %}
+<h2 id="start">{{ t.story.how }}</h2>
+<p>{{ t.build.use }}</p>
+{{ video() }}
+<h2 id="surfaces">{{ t.field.surface }}</h2>
+<table class="matrix">
+<thead><tr><th scope="col">{{ t.field.tool }}</th><th scope="col">{{ t.field.surface }}</th><th scope="col">{{ t.field.material }}</th></tr></thead>
+<tbody>
+{% for tool in tools %}
+<tr>
+<th scope="row"><img width="40" height="40" src="{{ a }}{{ tool.id }}.png" alt="">{{ tool.name }}</th>
+<td>{{ tool.finish }}<br>{{ tool.width }} {{ t.field.blocks }}</td>
+<td><img width="32" height="32" src="{{ a }}{{ tool.material }}.png" alt="">{{ tool.supply }}</td>
+</tr>
+{% endfor %}
+</tbody></table>
+<h2 id="upgrade">{{ t.story.upgrade }}</h2>
+<p>{{ t.build.upgrade }}</p>
+{{ photo('paving.jpg',t.story.upgrade) }}
+<p>{{ t.build.terrain }}</p>
+<h2 id="materials">{{ t.story.calculator }}</h2>
+<p>{{ t.build.cost }}</p>
+{{ calculator() }}
+<h2 id="recipes">{{ t.field.recipe }}</h2>
+<p>{{ t.craft.tool }}</p>
+<dl>
+{% for name,id in [('roadbed','roadbed'),('setts','setts'),('paving_bricks','bricks'),('paving_pack','pack')] %}
+<dt><img width="40" height="40" alt="" src="{{ a }}{{ name }}.png">{{ item(name) }}{% if id!='pack' %} × 4{% endif %}</dt>
+<dd>{{ t.craft[id] }}</dd>
+{% endfor %}
+</dl>
+<p>{{ t.build.pack }}</p>
+<h2 id="repair">{{ t.story.care }}</h2><p>{{ t.build.repair }}</p>
+{% elif p=='roads' %}
+<p>{{ t.trip.signs }}</p>
+{{ photo("crossroads.jpg",t.story.signpost) }}
+<h2 id="bridges">{{ t.story.bridge }}</h2>
+<p>{{ t.trip.style }}</p><p>{{ t.trip.stops }}</p>
+{{ photo("arch.jpg",t.shot.bridge) }}
+<h2 id="travel">{{ t.story.bonus }}</h2><p>{{ t.trip.speed }}</p><code>roadSpeedBonus=0</code>
+<h2>{{ t.field.version }}</h2>
+<p>{{ t.trip.legacy }}</p>
+<h2 id="world">Minecraft 1.21.1 · 0.7.0</h2>
+{{ seed() }}
+<dl><dt>{{ t.shot.bridge }}</dt><dd><code>X 30 · Y 71 · Z −1856</code></dd>
+<dt>{{ t.shot.inn }}</dt><dd><code>X 58 · Y 71.3 · Z −1843</code></dd></dl>
+
+<h2 id="generation">{{ t.misc.toolsfaq }}</h2>
+<p>{{ t.trip.config }}</p>
+{% if "fourwindsroadworks.properties" not in t.trip.config %}<code>config/fourwindsroadworks.properties</code>{% endif %}
+{% elif p=='editor' %}
+<h2 id="route">{{ t.story.addRoad }}</h2>
+<code>previewNewWorlds=true</code>
+<p>{{ t.preview.route }}</p>
+{{ maps() }}
+<figure>{{ footage('Road-editor-RU' if lang=='ru' else 'Road-editor-EN','river',t.nav.editor) }}</figure>
+<p>{{ t.misc.seed }} <code>38473917</code> · <code>819, 153 → 932, 17</code></p>
+<div class="route-views">{{ photo('river.jpg',t.nav.roads) }}{{ photo('shared.jpg',t.shot.bridge) }}{{ photo('fork.jpg',t.nav.roads ~ ' · X 842, Z 39') }}</div>
+<p>{{ t.preview.remove }}</p><p>{{ t.preview.spawn }}</p>
+<h2 id="server">{{ t.story.server }}</h2><p>{{ t.preview.export }}</p>
+<code>config/fourwindsroadworks/plans/</code><br><code>server.properties → level-seed</code>
+<h2 id="maps">{{ t.nav.roads }} · 0.7.0</h2>
+<p>{{ t.preview.maps }}</p><p>{{ t.preview.signs }}</p>
+{% elif p=='mods' %}
+<h2>{{ t.nav.roads }}</h2><p>{{ t.compat.places }}</p><p>{{ t.compat.biomes }}</p>
+<p>{{ t.compat.packs }}</p>
+<ul>{% for tag in ('destinations','landmarks','ruins') %}<li><code>fourwindsroadworks:{{ tag }}</code></li>{% endfor %}</ul>
+<h2 id="tfc">TerraFirmaCraft</h2>{{ photo("tfc.jpg","TerraFirmaCraft") }}<p>{{ t.compat.tfc }}</p><h2 id="via-romana">Via Romana</h2><p>{{ t.compat.via }}</p>
+<h2 id="server">{{ t.misc.newfaq }}</h2><p>{{ t.setup.server }}</p><p>{{ t.compat.server }}</p>
+<code>logs/fourwinds-rammers.log</code>
+{% elif p=='install' %}
+<h2 id="download">{{ t.ui['get'] }} {{ v }}</h2>
+<p>{{ t.setup.choose }}</p>
+<div class="download">
+<label for="mc">{{ t.field.version }}</label>
+<select id="mc">{% for mc in versions %}<option value="{{ mc }}" {% if mc=='1.21.1' %}selected{% endif %}>Minecraft {{ mc }}</option>{% endfor %}</select>
+<b>{{ t.field.loader }}</b>
+{% for mc in versions %}<div class="options" data-mc="{{ mc }}"><span>Minecraft {{ mc }}</span>
+{% for loader,url in jars[mc].items() %}<a class="stone" href="{{ url }}" aria-label="{{ t.ui['get'] }} {{ loader }} {{ mc }}">{{ glyph('download') }}{{ loader }}</a>{% endfor %}</div>{% endfor %}
+</div>
+<p>{{ t.setup.install }}</p>
+<p>{{ t.setup.fabric }} <a href="https://www.curseforge.com/minecraft/mc-mods/fabric-api">Fabric API</a></p>
+<p><a href="{{ cf }}/files/all">CurseForge</a> · <a href="{{ repo }}/releases/tag/v{{ v }}">GitHub Releases</a> · <a href="{{ repo }}/blob/main/ports/README.md">{{ t.nav.mods }}</a></p>
+<h2 id="faq">FAQ</h2>{{ questions() }}
+<p>{{ t.setup.help }} <a href="{{ repo }}/issues/new/choose">{{ t.ui.issue }}</a></p>
+{% endif %}
