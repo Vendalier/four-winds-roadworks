@@ -21,6 +21,10 @@ final class RoadForks {
     static final int CLEAR_OF_PLACE=56;
     /** How far a branch may reach beyond the planned line of its road, for the tiles that must lay it. */
     static final int REACH=48;
+    private static final int JOIN_RADIUS=SIDE_BY_SIDE+4, EXTRA_SLANT=16;
+    // A branch starts on the old line, reaches a stem within JOIN_RADIUS and runs at
+    // most JOIN_RADIUS + EXTRA_SLANT more rows along it. Each row moves at most one block per axis.
+    static final int BRANCH_BOUNDS=2*JOIN_RADIUS+EXTRA_SLANT;
     private static final int TRIES=3, TRY_STEP=24, FIRST_SLANT=8, CLEAR_OF_BEND=6, CLEAR_OF_BRIDGE=12, CUT=6, BANK=5;
 
     private RoadForks() {}
@@ -135,7 +139,7 @@ final class RoadForks {
             int at=atHead?i:n-1-i;
             Point p=j.points[at];
             if (p.distanceTo(place)<CLEAR_OF_PLACE) break;
-            var fork=join(j,at,!atHead,index.nearest(p,SIDE_BY_SIDE+4),toward,place,lanes,site,false);
+            var fork=join(j,at,!atHead,index.nearest(p,JOIN_RADIUS),toward,place,lanes,site,false);
             if (fork!=null) return new Fork(atHead,at,fork.branch,fork.heights,fork.onto,fork.row,fork.junction,fork.grade);
         }
         return null;
@@ -165,7 +169,7 @@ final class RoadForks {
                 for (int k=0;k<TRIES;k++) {
                     int at=runStart+k*TRY_STEP;
                     if (at>=n-1) break;
-                    var e=nearestOn(runRoad,j.points[at],SIDE_BY_SIDE+4);
+                    var e=nearestOn(runRoad,j.points[at],JOIN_RADIUS);
                     if (e<0) continue;
                     var ahead=nearestOn(runRoad,j.points[Math.min(n-1,at+16)],SIDE_BY_SIDE+24);
                     int toward=ahead<0 || ahead>=e?1:-1;
@@ -206,7 +210,7 @@ final class RoadForks {
         int slant=Math.max(FIRST_SLANT,(int)Math.round(across));
         int fromGrade=j.elevation(at);
         int steep=j.leg(at).width()>=5?3:4;
-        for (int extra=0;extra<=16;extra+=8) {
+        for (int extra=0;extra<=EXTRA_SLANT;extra+=8) {
             int s=near.at+toward*(slant+extra);
             if (s<0 || s>=stem.size()) { why("off the road"); break; }
             Point to=stem.points[s];

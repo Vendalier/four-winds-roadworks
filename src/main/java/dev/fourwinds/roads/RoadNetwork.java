@@ -230,6 +230,7 @@ final class RoadNetwork {
     List<Route> routesFor(int tileX,int tileZ,java.util.function.Consumer<Route> ready) {
         int minX=tileX*TILE,minZ=tileZ*TILE,maxX=minX+TILE-1,maxZ=minZ+TILE-1;
         Point middle=new Point(minX+TILE/2,minZ+TILE/2);
+        int x=(minX+maxX)/2,z=(minZ+maxZ)/2,margin=TILE/2+32;
         var work=new ArrayList<Supplier<List<Route>>>();
         // A road passing this tile has both ends within one link's length of it.
         var candidates=places.hubs(middle,reach+TILE);
@@ -237,12 +238,12 @@ final class RoadNetwork {
             if (!a.settlement()) continue;
             for (Hub b:candidates)
                 if (b.settlement() && b.key()>a.key() && distance2(a,b)<=(long)maxLink*maxLink
-                        && touches(a.center(),b.center(),minX,minZ,maxX,maxZ)) work.add(()->wanted(a,b)?road(a,b):List.of());
+                        && touches(a.center(),b.center(),minX,minZ,maxX,maxZ)) work.add(()->wanted(a,b)?roadNear(a,b,x,z,margin):List.of());
         }
         for (Hub landmark:places.hubs(middle,trackLink+RouteSearch.wander(trackLink)+(merging?RoadForks.REACH:0)+TILE)) {
             if (landmark.settlement()) continue;
             Hub home=nearestSettlement(landmark);
-            if (home!=null && touches(landmark.center(),home.center(),minX,minZ,maxX,maxZ)) work.add(()->road(home,landmark));
+            if (home!=null && touches(landmark.center(),home.center(),minX,minZ,maxX,maxZ)) work.add(()->roadNear(home,landmark,x,z,margin));
         }
         if (RoadConfig.styles()) additions(candidates,middle,minX,minZ,maxX,maxZ,work);
         edited(minX,minZ,maxX,maxZ,work);
@@ -252,13 +253,13 @@ final class RoadNetwork {
         if (ready!=null) work.replaceAll(task->()->{
             var routes=task.get();
             for (Route r:routes)
-                if (r.near((minX+maxX)/2,(minZ+maxZ)/2,TILE/2+32)) ready.accept(r);
+                if (r.near(x,z,margin)) ready.accept(r);
             return routes;
         });
         var found=new HashSet<Route>();
         for (var routes:PlanningJobs.all(work)) found.addAll(routes);
         var result=new ArrayList<Route>();
-        for (Route r:found) if (r.near((minX+maxX)/2,(minZ+maxZ)/2,TILE/2+32)) result.add(r);
+        for (Route r:found) if (r.near(x,z,margin)) result.add(r);
         result.sort(Comparator.comparingInt(Route::route).thenComparingInt(Route::start).thenComparing(Route::eastWest));
         return List.copyOf(result);
     }
@@ -359,7 +360,10 @@ final class RoadNetwork {
     // The three nearest places that are not natural neighbours: the only ones a rescue link may reach.
     private List<Hub> fallbacks(Hub a) {
         var out=new ArrayList<Hub>();
-        for (Hub b:settlementsNear(a)) if (!linked(a,b) && out.size()<3) out.add(b);
+        for (Hub b:settlementsNear(a)) {
+            if (!linked(a,b)) out.add(b);
+            if (out.size()==3) break;
+        }
         return out;
     }
 
@@ -431,6 +435,15 @@ final class RoadNetwork {
     private List<Route> laid(Hub a,Hub b) {
         boolean first=a.settlement()?!b.settlement() || a.key()<b.key():false;
         return first?road(a,b):road(b,a);
+    }
+
+    // The search area can touch this tile while the planned road misses it entirely.
+    // A fork only trims existing legs and adds a short branch from a point on one of them.
+    private List<Route> roadNear(Hub a,Hub b,int x,int z,int margin) {
+        var legs=link(a,b);
+        if (!merging) return legs;
+        for (Route r:legs) if (r.near(x,z,margin+RoadForks.BRANCH_BOUNDS)) return road(a,b);
+        return List.of();
     }
 
     // The road a link is built as, given its ends in the order routesFor plans them.
@@ -835,6 +848,10 @@ final class RoadNetwork {
             var near=settlementsNear(w);
             var arms=arms(w,near,deadEndArms(w));
             if (!deadEnd(w,arms)) return new Heading(List.of(),List.of());
+            // Only an actual dead end needs the forked road as well as its plan. Counting
+            // approaches must not plan every possible fork at the far end of each road.
+            if (merging && arms.ordinary()!=null)
+                for (Route r:laid(w,arms.ordinary())) if (!arms.own().contains(r)) arms.own().add(r);
             Point away=w.kind()==Kind.WAYPOINT?ahead(arms.own(),w):null;
             var places=new ArrayList<Hub>();
             int fresh=0;
@@ -853,7 +870,7 @@ final class RoadNetwork {
 
     private static boolean climbable(Hub a,Hub b) { return distance2(a,b)<=(long)ONWARD_CLIMB*ONWARD_CLIMB; }
 
-    private record Arms(List<Route> own,List<Hub> partners) {}
+    private record Arms(List<Route> own,List<Hub> partners,Hub ordinary) {}
 
     // The roads that end at a place, and the places they come from: its ordinary roads and, at a crossroads no ordinary
     // road reached, a village's mountain road. The search stops at {@code enough} places, which is as many as can tell
@@ -865,23 +882,22 @@ final class RoadNetwork {
         var partners=new ArrayList<Hub>();
         for (int pass=0;pass<2;pass++)
             for (Hub b:near) {
-                if (partners.size()>=enough) return new Arms(own,partners);
+                if (partners.size()>=enough) return new Arms(own,partners,null);
                 if (pass==0?!linked(w,b):linked(w,b) || !wanted(w,b)) continue;
                 var legs=built(w,b);
                 if (!legs.isEmpty() && endsAt(legs,w)) {
                     own.addAll(legs);
-                    // In network 2 the road as built, which may fork off another road before it reaches the place.
-                    if (merging) for (Route r:laid(w,b)) if (!own.contains(r)) own.add(r);
                     partners.add(b);
                 }
             }
-        if (w.kind()==Kind.WAYPOINT && partners.isEmpty() && RoadConfig.SWITCHBACKS.get())
+        if (!partners.isEmpty()) return new Arms(own,partners,partners.get(0));
+        if (w.kind()==Kind.WAYPOINT && RoadConfig.SWITCHBACKS.get())
             for (Hub v:near) {
                 if (v.kind()!=Kind.VILLAGE) continue;
                 var legs=climb(v);
                 if (!legs.isEmpty() && endsAt(legs,w)) { own.addAll(legs); partners.add(v); }
             }
-        return new Arms(own,partners);
+        return new Arms(own,partners,null);
     }
 
     // How many of a place's roads tell whether it is a dead end.
@@ -1038,12 +1054,12 @@ final class RoadNetwork {
             if (!a.settlement()) continue;
             for (Hub b:candidates)
                 if (b.settlement() && b.key()>a.key() && distance2(a,b)<=(long)maxLink*maxLink
-                        && touches(a.center(),b.center(),minX,minZ,maxX,maxZ) && wanted(a,b)) found.addAll(road(a,b));
+                        && touches(a.center(),b.center(),minX,minZ,maxX,maxZ) && wanted(a,b)) found.addAll(roadNear(a,b,middle.x(),middle.z(),half));
         }
         for (Hub landmark:places.hubs(middle,trackLink+RouteSearch.wander(trackLink)+(merging?RoadForks.REACH:0)+half)) {
             if (landmark.settlement()) continue;
             Hub home=nearestSettlement(landmark);
-            if (home!=null && touches(landmark.center(),home.center(),minX,minZ,maxX,maxZ)) found.addAll(road(home,landmark));
+            if (home!=null && touches(landmark.center(),home.center(),minX,minZ,maxX,maxZ)) found.addAll(roadNear(home,landmark,middle.x(),middle.z(),half));
         }
         for (PlanEdits.Edit e:edits.of(PlanEdits.Type.ROAD)) {
             Hub a=places.at(e.at()),b=places.at(e.to());

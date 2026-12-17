@@ -31,6 +31,7 @@ final class RoadForkCheck {
         // It leaves where the two first come side by side, not at the crossroads.
         assert line.points[fork.keep()].x()<-250 : "the road forks late, at "+line.points[fork.keep()].x();
         assert fork.branch().size()<=RoadForks.REACH : "the branch is "+fork.branch().size()+" blocks long";
+        checkBounds(line,fork);
         var again=RoadForks.branch(new RoadForks.Line(lane.get(0).chain()),false,CROSSROADS,VILLAGE,trunk,WEST,level(-1),DRY,false);
         assert again!=null && again.keep()==fork.keep() && again.junction().equals(fork.junction()) && again.branch().equals(fork.branch())
                 : "the fork is not always the same";
@@ -76,6 +77,7 @@ final class RoadForkCheck {
         assert far!=null : "a track beside the trunk road on its far half does not fork: "+RoadForks.WHY.get();
         assert trunk.chain.index(far.onto())>=0 && far.junction().x()<-250 : "the track's fork is not out on the trunk road";
         assert far.junction().x()>-400 : "the track's fork lands on the trunk road's far half";
+        checkBounds(trackLine,far);
 
         // An added road heading east beside the trunk road ends on it, at a slant, ahead of where it came alongside.
         var added=road(400,Route.Tier.TRACK,place(Route.End.WAYPOINT,new Point(-760,-40)),place(Route.End.WAYPOINT,CROSSROADS),
@@ -84,6 +86,14 @@ final class RoadForkCheck {
         var side=RoadForks.alongside(addedLine,List.of(trunk),level(-1),DRY);
         assert side!=null : "an added road running beside the trunk road does not end on it";
         assert side.junction().x()>addedLine.points[side.keep()].x() : "the added road joins the trunk road backwards";
+        checkBounds(addedLine,side);
+    }
+
+    // A tile containing just the new branch must still find its uncut road in the initial search.
+    private static void checkBounds(RoadForks.Line line,RoadForks.Fork fork) {
+        var leg=line.leg(fork.keep());
+        for (Point point:fork.branch())
+            assert leg.near(point.x(),point.z(),RoadForks.BRANCH_BOUNDS) : "fork outside the search at "+point;
     }
 
     // A road along the corners given, level at 70, in legs as the planner lays them.
