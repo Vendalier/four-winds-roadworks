@@ -1,5 +1,6 @@
 package dev.fourwinds.roads.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
@@ -16,7 +17,8 @@ public final class SettingsKeys {
     private SettingsKeys() {}
 
     public static KeyMapping create(KeyMapping.Category category) {
-        return open=new KeyMapping("key.fourwindsroadworks.settings",-1,category);
+        // SDL and GLFW use different codes for an unbound key.
+        return open=new KeyMapping("key.fourwindsroadworks.settings",InputConstants.UNKNOWN.getValue(),category);
     }
 
     /** Called once a client tick by the mod loader's tick event. */

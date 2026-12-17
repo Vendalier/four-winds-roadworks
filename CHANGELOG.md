@@ -6,6 +6,8 @@
 - **Shared roads and bridges.** Roads approaching the same village or crossroads can share part of their route. At a river a connecting road can use the through road’s bridge and fork on dry land at the height of the road. A new world can have a different network from 0.6.1 on the same seed. Turn off `mergeRoads` before creation to opt out.
 - **Upgrading.** Existing 0.6.1 saves retain the old network, density and roadside designs. Make a backup before updating. The editor does not rebuild explored chunks. Both Minecraft 1.12.2 builds keep the earlier road system.
 - **Rammers.** Updated item art for the four rammers, paving materials and Paving Pack.
+- **Legacy Fabric 1.12.2.** Fixed a crash at startup when Minecraft loaded the waypost models. Road generation and existing worlds are unchanged.
+- **Minecraft 26.3.** The settings shortcut starts unassigned. Joining a world with the shortcut unassigned now works with the new keyboard controls.
 
 - **Editing controls.** The guide line snaps to the centre of the road. Water and distances outside 24–3,200 blocks turn it red and bring up a hint at the pointer. Hover with Remove to see which road will go. If a route fails, the start stays selected. Undo clears an unfinished point first. Home centres on the chosen spawn and the view stays where you put it west of the origin.
 - **Road search.** Pathfinding remembers which points lie within reach of the planned route and skips distant segments when testing a point. When checking for dead ends, the generator counts the roads first and only works out the forks if it needs to extend a road. It skips forks too far away to reach the area being generated.
