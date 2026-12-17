@@ -60,6 +60,14 @@ python tools/check_servers.py --servers path/to/servers --new build/distribution
 
 Each server starts once. It runs the rammer checks and loads two strips of 96 chunks in the same world. On the test seed the short walk starts at a road crossing. Minecraft 1.12.2 only checks startup. Use `--strips` for a longer walk. Each concurrent JVM may use up to 4 GiB of heap. The report updates as profiles finish.
 
+To check every candidate JAR after a fix, use a fresh work directory and walk all 1,920 chunks per profile in the same run as the rammer checks. On 26.x the checker waits for the rammers to finish before starting the walk. Each step releases only its own chunks, leaving other forced areas intact. On 1.12.2 the checker reads the spawn after the server saves the world on shutdown. Sending `save-all flush` over RCON on that version can race the server tick.
+
+```
+python tools/check_servers.py --servers path/to/servers --new build/distributions/v<version> --work path/to/after-fix --jdk 8=... --jdk 17=... --jdk 21=... --jdk 25=... --quick --strips 20 --jobs 2 --resume
+```
+
+This checks gameplay and the saved chunks. For release timings, run the sequential comparison below with separate worlds for the controls.
+
 To compare builds over the full 1,920 chunks during development, use the following command. Repeat it after an edit or interruption.
 
 ```

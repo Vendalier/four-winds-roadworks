@@ -58,6 +58,81 @@ class ServerChecks(unittest.TestCase):
         self.assertNotIn('-Dfourwinds.rammerCheck.exit=true', options['extra_args'])
         self.assertEqual(options['first_strip'], 7)
 
+    def test_legacy_spawn_reads_shutdown_save_without_rcon_flush(self):
+        srv = self.root / 'legacy'
+        srv.mkdir()
+        log = self.root / 'legacy.log'
+        events = []
+        process = Mock(returncode=0)
+        process.poll.return_value = 0
+        process.wait.side_effect = lambda **kw: events.append('wait')
+        console = Mock()
+        console.run.side_effect = events.append
+
+        def spawn(folder):
+            self.assertEqual(folder, srv)
+            events.append('read')
+            return [212, 240]
+
+        with patch.object(check, 'launch', return_value=[]), \
+                patch.object(check.subprocess, 'Popen', return_value=process), \
+                patch.object(check, 'Rcon', return_value=console), \
+                patch.object(check, 'world_spawn', side_effect=spawn), \
+                patch.object(check, 'scan', return_value=dict(chunks=1, roads=0, signs=0)):
+            result = check.run_server(self.source, srv, 'forge', '1.12.2', None, 'java', log, walk=True)
+        self.assertEqual(events, ['stop', 'wait', 'read'])
+        self.assertEqual(result['at'], [212, 240])
+        self.assertEqual(result['strips'], [])
+
+    def test_wait_for_rammers_handles_split_log_line(self):
+        log = self.root / 'latest.log'
+        log.write_bytes(b'Rammer check: PAS')
+        proc = Mock()
+        proc.poll.return_value = None
+
+        def finish(_):
+            with log.open('ab') as stream:
+                stream.write(b'SED\n')
+
+        with patch.object(check.time, 'sleep', side_effect=finish) as delay:
+            check.wait_for_rammers(log, proc, check.time.monotonic() + 1)
+        delay.assert_called_once()
+
+    def test_wait_for_rammers_rejects_failure_exit_and_timeout(self):
+        log = self.root / 'latest.log'
+        proc = Mock()
+        proc.poll.return_value = None
+        log.write_bytes(b'Rammer check: FAILED 1\n')
+        with self.assertRaisesRegex(RuntimeError, 'rammer check failed'):
+            check.wait_for_rammers(log, proc, check.time.monotonic() + 1)
+        log.write_bytes(b'No result\n')
+        with self.assertRaisesRegex(RuntimeError, 'no rammer result'):
+            check.wait_for_rammers(log, proc, check.time.monotonic() - 1)
+        proc.poll.return_value = 1
+        with self.assertRaisesRegex(RuntimeError, 'no rammer result'):
+            check.wait_for_rammers(log, proc, check.time.monotonic() + 1)
+
+    def test_26_walk_waits_for_rammers_then_releases_only_its_strip(self):
+        srv = self.root / 'modern'
+        srv.mkdir()
+        log = self.root / 'modern.log'
+        calls = []
+        process = Mock(returncode=0)
+        process.poll.return_value = 0
+        console = Mock()
+        console.run.side_effect = calls.append
+        with patch.object(check, 'launch', return_value=[]), \
+                patch.object(check.subprocess, 'Popen', return_value=process), \
+                patch.object(check, 'Rcon', return_value=console), \
+                patch.object(check, 'wait_for_rammers', side_effect=lambda *a: calls.append('rammers')), \
+                patch.object(check, 'wait_for_strip', side_effect=lambda *a: calls.append('ready')), \
+                patch.object(check, 'world_spawn', return_value=[-512, -288]), \
+                patch.object(check, 'scan', return_value=dict(chunks=96, roads=1, signs=0)):
+            check.run_server(self.source, srv, 'fabric', '26.2', None, 'java', log,
+                             extra_args=['-Dfourwinds.rammerCheck=true'], walk=True, strips=1)
+        self.assertEqual(calls, ['rammers', 'save-all flush', 'forceload add -304 -384 -177 -193',
+                                 'ready', 'forceload remove -304 -384 -177 -193', 'stop'])
+
     def test_reuse_controls_only_while_inputs_match(self):
         self.assertEqual(self.profile('first')['verdict'], 'OK')
         self.assertEqual(len(self.calls), 3)

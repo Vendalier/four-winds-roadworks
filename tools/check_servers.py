@@ -229,6 +229,29 @@ def run_twice(row, source, work, loader, mc, mod, java, log, **options):
         return run_server(source, prepare(source, work), loader, mc, mod, java, log, **options)
 
 
+def wait_for_rammers(log, proc, deadline):
+    """On 26.x the test waits for entities to tick in its own force-loaded chunks."""
+    with log.open('rb') as stream:
+        pending = b''
+        while True:
+            data = pending + stream.read()
+            if b'Rammer check: FAILED' in data:
+                raise RuntimeError(f'rammer check failed, see {log.name}')
+            if b'Rammer check: PASSED' in data:
+                return
+            if proc.poll() is not None or time.monotonic() >= deadline:
+                raise RuntimeError(f'no rammer result before the walk, see {log.name}')
+            pending = data[-32:]  # A log write can split the marker.
+            time.sleep(0.2)
+
+
+def world_spawn(srv):
+    data = nbtlib.load(srv / 'world' / 'level.dat')['Data']
+    if 'SpawnX' in data:
+        return [int(data['SpawnX']), int(data['SpawnZ'])]
+    return [int(data['spawn']['pos'][0]), int(data['spawn']['pos'][2])]
+
+
 def run_server(source, srv, loader, mc, mod, java, log, extra_args=(), walk=False, strips=STRIPS, timeout=1800,
                first_strip=0, scan_pool=None):
     """Starts the server with the mod (or none), walks if asked, stops it. Returns what was measured."""
@@ -258,8 +281,15 @@ def run_server(source, srv, loader, mc, mod, java, log, extra_args=(), walk=Fals
                     raise StartFailed(f'the server stopped with code {proc.returncode} before it was ready')
                 result['seconds'] = round(time.time() - start, 1)
                 return result
+            # The 26.x test forces a 5x5 area and starts asynchronously. A walk
+            # can unload that area or even stop the server before the test starts.
+            if mc.startswith('26.') and '-Dfourwinds.rammerCheck=true' in extra_args:
+                wait_for_rammers(log, proc, time.monotonic() + timeout)
             console = Rcon(rcon, 'fourwinds', proc, start + timeout)
-            console.run('save-all flush')
+            # 1.12.2 executes RCON commands on the connection thread. Saving there
+            # races the server tick. It has no walk, so let shutdown save the world.
+            if mc != '1.12.2':
+                console.run('save-all flush')
             done = re.search(r'Done \(([\d.,]+)s\)', log.read_text(encoding='utf8', errors='replace'))
             result['spawn'] = float(done.group(1).replace(',', '.')) if done else None
             result['done_s'] = result['spawn']  # 'spawn' is the historical name for the whole server timer
@@ -267,13 +297,9 @@ def run_server(source, srv, loader, mc, mod, java, log, extra_args=(), walk=Fals
             if region and done:
                 result['region_s'] = int(region[1]) / 1000
                 result['outside_region_s'] = round(result['done_s'] - result['region_s'], 3)
-            data = nbtlib.load(srv / 'world' / 'level.dat')['Data']
-            if 'SpawnX' in data:
-                sx, sz = int(data['SpawnX']), int(data['SpawnZ'])
-            else:
-                sx, sz = int(data['spawn']['pos'][0]), int(data['spawn']['pos'][2])
-            result['at'] = [sx, sz]
             if mc != '1.12.2':
+                result['at'] = world_spawn(srv)
+                sx, sz = result['at']
                 x0, z0 = (sx >> 4) + 13, (sz >> 4) - 6   # past the spawn chunks and their border
                 for n in range(strips):
                     cx0 = x0 + 8 * (first_strip + n)
@@ -282,7 +308,7 @@ def run_server(source, srv, loader, mc, mod, java, log, extra_args=(), walk=Fals
                     wait_for_strip(console, cx0, z0, began + 900, n + 1)
                     walked.update((cx, cz) for cx in range(cx0, cx0 + 8) for cz in range(z0, z0 + 12))
                     result['strips'].append(round(time.monotonic() - began, 2))
-                    console.run('forceload remove all')
+                    console.run(f'forceload remove {cx0 * 16} {z0 * 16} {cx0 * 16 + 127} {z0 * 16 + 191}')
                 result['walk'] = round(sum(result['strips']), 1)
             try:
                 console.run('stop')
@@ -296,6 +322,8 @@ def run_server(source, srv, loader, mc, mod, java, log, extra_args=(), walk=Fals
                 proc.wait()
     if proc.returncode:
         raise RuntimeError(f'server exited with code {proc.returncode}, see {log.name}')
+    if mc == '1.12.2':
+        result['at'] = world_spawn(srv)
     started = time.monotonic()
     result.update(scan(srv / 'world', walked, scan_pool))
     result['scan_s'] = round(time.monotonic() - started, 2)
