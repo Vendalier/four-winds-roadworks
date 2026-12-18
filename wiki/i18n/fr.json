@@ -85,6 +85,8 @@
     "stops": "Un puits peut marquer un carrefour. Sur les longs trajets, cherchez une auberge avec écurie ou un pont de bois ou de pierre au passage étroit d’une rivière.",
     "speed": "À pied ou à cheval, les routes générées donnent par défaut 15 % de vitesse en plus. Les rues des villages, les chemins damés à la main et les routes antérieures à 0.4.0 sont exclus.",
     "legacy": "Les nouveaux mondes à partir de la 1.16.5 utilisent le réseau complet. Les mondes existants en 1.16.5 gardent leurs routes.",
+    "destinations": "Pour relier uniquement les villages des plaines et les igloos, sélectionnez-les dans les réglages de la carte avant de créer le monde ou reprenez cet exemple dans votre modpack.",
+    "toggles": "Chaque option peut être désactivée séparément. Les portiques et panneaux déjà en place sont conservés. Les joueurs peuvent toujours poser des panneaux. En 1.12.2, il n’y a pas de portiques et la seule destination est minecraft:village.",
     "config": "Pour garder uniquement les dames, réglez roads=false avant de créer le monde. Utilisez roadSpeedBonus=0 pour désactiver le bonus de vitesse."
   },
   "setup": {

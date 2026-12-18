@@ -40,7 +40,8 @@ record Signpost(Point p,int y,Route route,boolean toLast) {
             // Where an older release put a signpost, it stays there; the new rule only fills the road ends it left bare.
             var sign=site(terrain,route,first,routes,true);
             if (sign==null && !asBefore) sign=site(terrain,route,first,routes,false);
-            if (sign!=null) found.add(sign);
+            // Keep the historical layout for wells and notice boards, even when the post itself is disabled.
+            if (sign!=null && (asBefore || RoadConfig.ROAD_SIGNPOSTS.near(sign.p().x(),sign.p().z(),1))) found.add(sign);
         }
         return found;
     }

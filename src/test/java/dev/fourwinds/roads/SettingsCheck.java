@@ -15,11 +15,29 @@ final class SettingsCheck {
     private SettingsCheck() {}
 
     static void check() {
+        checkDestinations();
+        dev.fourwinds.roads.client.SettingsEditsCheck.check();
         checkValuesByLand();
         checkStoredHistory();
         checkRoadEdits();
         checkRenames();
         checkThreads();
+    }
+
+    private static void checkDestinations() {
+        var ids=java.util.Set.of("minecraft:village_plains","minecraft:igloo");
+        var mods=java.util.Set.of("towns");
+        for (boolean whitelist:new boolean[]{false,true}) {
+            var filter=new Places.Choice(whitelist,ids,mods,List.of());
+            assert filter.off("minecraft:village_plains")!=whitelist;
+            assert filter.off("towns:castle")!=whitelist;
+            assert filter.off("other:castle")==whitelist;
+            assert filter.off("townships:castle")==whitelist;
+            assert filter.off("minecraft:ruined_portal")==whitelist;
+            assert filter.off(null)==whitelist;
+            assert new Places.Choice(whitelist,java.util.Set.of(),java.util.Set.of(),List.of())
+                    .off("minecraft:village_plains")==whitelist;
+        }
     }
 
     private static void checkRoadEdits() {

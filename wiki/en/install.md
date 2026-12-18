@@ -2,7 +2,7 @@
 
 ## Which file do I need?
 
-Choose the JAR for your Minecraft Java Edition version and loader on [GitHub Releases](https://github.com/grodionn/four-winds-roadworks/releases). For example, the 0.7.0 file for Forge 1.20.1 is `four-winds-roadworks-1.20.1-forge-0.7.0.jar`.
+Choose the JAR for your Minecraft Java Edition version and loader on [GitHub Releases](https://github.com/grodionn/four-winds-roadworks/releases). For example, the 0.7.1 file for Forge 1.20.1 is `four-winds-roadworks-1.20.1-forge-0.7.1.jar`.
 
 ## Where does the JAR go?
 

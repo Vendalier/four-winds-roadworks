@@ -85,6 +85,8 @@
     "stops": "Puoi trovare un pozzo all’incrocio, una locanda con stalla sui lunghi tragitti e ponti di legno o pietra dove il fiume si restringe.",
     "speed": "Sulle strade generate ti muovi di norma il 15% più velocemente a piedi e a cavallo. Il bonus esclude vie dei villaggi, strade manuali e percorsi precedenti alla 0.4.0.",
     "legacy": "I nuovi mondi dalla 1.16.5 in poi usano la rete completa. I mondi già creati nella 1.16.5 mantengono i percorsi originali.",
+    "destinations": "Se vuoi che le strade portino solo ai villaggi delle pianure e agli igloo, selezionali nelle impostazioni della mappa prima di creare il mondo o usa questo esempio nel tuo modpack.",
+    "toggles": "Puoi disattivare le due opzioni separatamente. I portali e i cartelli esistenti rimangono e i giocatori possono ancora piazzare cartelli. Nella 1.12.2 non ci sono portali d’ingresso e l’unica destinazione è minecraft:village.",
     "config": "Per usare solo le mazzaranghe imposta roads=false prima di creare il mondo. Con roadSpeedBonus=0 disattivi il bonus."
   },
   "setup": {

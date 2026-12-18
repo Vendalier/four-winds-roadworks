@@ -158,10 +158,12 @@ final class Places {
      * The places a world's settings leave out and add. Read from the settings when first needed: the keys shape the
      * network, so they never change while a world has explored land.
      */
-    record Choice(Set<String> offIds,Set<String> offMods,List<Extra> extra) {
+    record Choice(boolean whitelist,Set<String> ids,Set<String> mods,List<Extra> extra) {
         boolean off(String id) {
+            if (id==null) return whitelist;
             int colon=id.indexOf(':');
-            return offIds.contains(id) || colon>0 && offMods.contains(id.substring(0,colon));
+            boolean listed=ids.contains(id) || colon>0 && mods.contains(id.substring(0,colon));
+            return whitelist!=listed;
         }
     }
 
@@ -185,25 +187,32 @@ final class Places {
         if (known!=null) return known;
         synchronized (this) {
             if (choice!=null) return choice;
-            var ids=new HashSet<String>();
-            var mods=new HashSet<String>();
-            for (String entry:entries(RoadConfig.PLACES_OFF.get())) {
-                if (entry.startsWith("#") || entry.contains(":")) {
-                    var found=named(registry,entry);
-                    if (found.isEmpty()) RoadConfig.warnOnce("off "+entry,"placesOff names "+entry+", which this world does not have; it is left out.");
-                    for (var h:found) h.unwrapKey().map(RoadGame::keyId).ifPresent(k->ids.add(k.toString()));
-                } else mods.add(entry);
-            }
-            var extra=new ArrayList<Extra>();
-            for (String entry:entries(RoadConfig.PLACES_EXTRA.get())) {
-                var e=extra(entry);
-                if (named(registry,e.entry()).isEmpty())
-                    RoadConfig.warnOnce("extra "+entry,"placesExtra names "+e.entry()+", which this world does not have; it is left out.");
-                else extra.add(e);
-            }
-            choice=new Choice(Set.copyOf(ids),Set.copyOf(mods),List.copyOf(extra));
+            choice=readChoice(registry);
             return choice;
         }
+    }
+
+    // The planner and the command must resolve the same tags, including the ones supplied by datapacks.
+    static Choice readChoice(Registry<?> registry) {
+        boolean whitelist=RoadConfig.PLACES_WHITELIST.get();
+        var filter=whitelist?RoadConfig.PLACES_ALLOWED:RoadConfig.PLACES_OFF;
+        var ids=new HashSet<String>();
+        var mods=new HashSet<String>();
+        for (String entry:entries(filter.get())) {
+            if (entry.startsWith("#") || entry.contains(":")) {
+                var found=named(registry,entry);
+                if (found.isEmpty()) RoadConfig.warnOnce(filter.name+" "+entry,filter.name+" names "+entry+", which this world does not have; it is left out.");
+                for (var h:found) h.unwrapKey().map(RoadGame::keyId).ifPresent(k->ids.add(k.toString()));
+            } else mods.add(entry);
+        }
+        var extra=new ArrayList<Extra>();
+        for (String entry:entries(RoadConfig.PLACES_EXTRA.get())) {
+            var e=extra(entry);
+            if (named(registry,e.entry()).isEmpty())
+                RoadConfig.warnOnce("extra "+entry,"placesExtra names "+e.entry()+", which this world does not have; it is left out.");
+            else extra.add(e);
+        }
+        return new Choice(whitelist,Set.copyOf(ids),Set.copyOf(mods),List.copyOf(extra));
     }
 
     /**
@@ -281,7 +290,7 @@ final class Places {
             boolean landmark=landmarks.get(g),extra=g>=added;
             for (var target:groups.get(g)) {
                 var id=target.unwrapKey().map(RoadGame::keyId).orElse(null);
-                if (id!=null && (replaced.contains(id.toString()) || chosen.off(id.toString()))) continue;
+                if (chosen.off(id==null?null:id.toString()) || id!=null && replaced.contains(id.toString())) continue;
                 boolean modded=(mods || extra) && id!=null && !"minecraft".equals(id.getNamespace()) && !PIXIES.equals(id);
                 for (var placement:VillageAccess.placementsOf(level,target)) {
                     int step=RoadCompat.spacing(placement);
@@ -356,7 +365,7 @@ final class Places {
             if (tag.isEmpty()) continue;
             for (var target:tag.get()) {
                 var id=target.unwrapKey().map(RoadGame::keyId).orElse(null);
-                if (id!=null && chosen.off(id.toString())) continue;
+                if (chosen.off(id==null?null:id.toString())) continue;
                 for (var placement:VillageAccess.placementsOf(level,target)) {
                     int step=RoadCompat.spacing(placement);
                     if (step<=0) continue;

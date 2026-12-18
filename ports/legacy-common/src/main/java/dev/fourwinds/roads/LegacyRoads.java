@@ -23,6 +23,7 @@ final class LegacyRoads {
         boolean firm(int x,int y,int z);
         boolean openForStop(int x,int y,int z);
         void put(int x, int y, int z, Material material, int dx, int dz);
+        default boolean signposts() { return RoadConfig.ROAD_SIGNPOSTS.get(); }
         void waypost(int x, int y, int z, Spur destination);
         void lighthouse(PierLayout plan, int minX, int minZ);
         List<Point> villages(int x, int z);
@@ -145,6 +146,7 @@ final class LegacyRoads {
             harbours.build(land, road, minX, minZ);
             LegacyRoadside.place(this, land, road, minX, minZ, paths);
         }
+        if (!land.signposts()) return;
         if (paths.contains(ew) && paths.contains(ns)) {
             RoadSection.Junction j=junction(land,ns.index(),ew.index());
             int x=j.point().x()+5,z=j.point().z()+5;

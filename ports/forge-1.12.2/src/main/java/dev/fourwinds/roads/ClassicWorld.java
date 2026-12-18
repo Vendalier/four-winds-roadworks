@@ -57,7 +57,7 @@ final class ClassicWorld implements LegacyRoads.Land {
                 if (!structure.hasKey("BB") || !structure.getBoolean("Valid") && type.equals("Village")) continue;
                 int[] box=structure.getIntArray("BB");
                 if(box.length!=6 || box[0]>minX+128 || box[3]<minX-128 || box[2]>minZ+128 || box[5]<minZ-128) continue;
-                if(type.equals("Village")) nearby.add(new Point(structure.getInteger("ChunkX")*16+8,structure.getInteger("ChunkZ")*16+8));
+                if(type.equals("Village") && RoadConfig.villagesAllowed()) nearby.add(new Point(structure.getInteger("ChunkX")*16+8,structure.getInteger("ChunkZ")*16+8));
                 NBTTagList pieces=structure.getTagList("Children",10);
                 for(int i=0;i<pieces.tagCount();i++) {
                     NBTTagCompound piece=pieces.getCompoundTagAt(i);

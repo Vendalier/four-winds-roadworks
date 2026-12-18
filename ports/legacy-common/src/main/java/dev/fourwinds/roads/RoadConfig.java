@@ -23,10 +23,9 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * {@code config/fourwindsroadworks.properties} on Minecraft 1.16.5 and 1.12.2: the same file, read and written the
- * same way as on the newer versions ({@code src/main/java/dev/fourwinds/roads/RoadConfig.java}), in Java 8. These
- * versions have only the keys that work on them: {@code roads} and the rammers' keys, declared where they are used,
- * and on 1.12.2 the block lists that take the place of the rammers' block tags ({@link BlockLists}).
+ * {@code config/fourwindsroadworks.properties} on Minecraft 1.12.2: the same file, read and written the
+ * same way as on the newer versions ({@code src/main/java/dev/fourwinds/roads/RoadConfig.java}), in Java 8. Only village turnoffs and signs apply to the old road grid.
+ * Forge also provides the rammers and their block lists.
  *
  * <p>It is read when it is first asked for and again when a world loads; a missing file is written with every key,
  * its default and a comment, and keys a newer version adds are appended to an existing file. A value that cannot be
@@ -51,6 +50,24 @@ final class RoadConfig {
             "Roads in the world: false builds no road, signpost or roadside stop in the chunks generated from then on, "
           + "for a server that wants none. Roads already built stay. A world has the same switch as the "
           + "game rule generateFourWindsRoads.");
+
+    static final Flag ROAD_SIGNPOSTS=flag("roadSignposts",true,
+            "Place generated signposts at crossings and village turnoffs in new chunks.");
+    static final Flag PLACES_WHITELIST=flag("placesWhitelist",false,
+            "Only connect structures listed in placesAllowed. Main roads still cross the world.");
+    static final Text PLACES_ALLOWED=text("placesAllowed","",null,
+            "Comma-separated destinations. Minecraft 1.12.2 only routes to villages (minecraft:village). "
+          + "An empty whitelist disables village turnoffs. This version has no village gates.");
+
+    static boolean villagesAllowed() {
+        if (!PLACES_WHITELIST.get()) return true;
+        for (String value:PLACES_ALLOWED.get().split(",")) {
+            String entry=value.trim();
+            if ("minecraft:village".equals(entry) || "minecraft".equals(entry) || "Village".equalsIgnoreCase(entry)
+                    || "#minecraft:village".equals(entry)) return true;
+        }
+        return false;
+    }
 
     // ---- key types --------------------------------------------------------------------------------------
 

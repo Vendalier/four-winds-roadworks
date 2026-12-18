@@ -18,7 +18,7 @@ import java.util.TreeMap;
  * K  name kind tier type value default min max choices stoppable(0|1) section comment
  * D  share,links;share,links;...  standard-step       the steps of network density
  * P  name builtin(0|1) key=value;key=value             a preset: the keys it sets apart from their defaults
- * S  mod id tags                                       a structure roads lead to; tags: the #tags of placesOff it is in
+ * S  mod id tags                                       a structure roads lead to; tags: the #tags from either destination filter
  * A  id                                                every structure of the world, for checking an added place
  * </pre>
  *
@@ -60,11 +60,11 @@ final class SettingsSheet {
         return lines.toString();
     }
 
-    // The structures roads lead to, by mod, and the #tags of placesOff that leave each of them out.
+    // The structures roads lead to, by mod, and the filter tags each belongs to.
     private static void places(StringBuilder lines,Reply out) {
         var registry=RoadApi.registry(out.server().registryAccess(),RoadApi.STRUCTURE);
         var tagsOf=new LinkedHashMap<String,List<String>>();
-        for (String entry:Places.entries(RoadConfig.PLACES_OFF.get())) {
+        for (String entry:Places.entries(RoadConfig.PLACES_OFF.get()+","+RoadConfig.PLACES_ALLOWED.get())) {
             if (!entry.startsWith("#")) continue;
             for (var h:Places.named(registry,entry)) h.unwrapKey().map(RoadGame::keyId)
                     .ifPresent(id -> tagsOf.computeIfAbsent(id.toString(),k -> new ArrayList<>()).add(entry));

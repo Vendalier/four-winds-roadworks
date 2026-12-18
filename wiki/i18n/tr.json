@@ -85,6 +85,8 @@
     "stops": "Kavşakta bir kuyuya, uzun yolculukta ahırlı bir hana, nehrin dar yerinde ahşap veya taş bir köprüye rastlayabilirsin.",
     "speed": "Otomatik yollarda yaya veya atla varsayılan olarak %15 daha hızlı gidersin. Köy sokakları, elle döşenen yollar ve 0.4.0 öncesi güzergâhlar buna dahil değildir.",
     "legacy": "1.16.5 ve sonraki sürümlerde yeni dünyalar tam yol ağını kullanır. Mevcut 1.16.5 dünyalarında eski yollar korunur.",
+    "destinations": "Yolların yalnızca ova köylerine ve iglolara çıkmasını istiyorsan dünyayı oluşturmadan önce harita ayarlarından bu yapıları seç veya mod paketinde bu örneği kullan.",
+    "toggles": "Her seçeneği ayrı ayrı kapatabilirsin. Mevcut kapılar ve tabelalar yerinde kalır. Oyuncular kendi tabelalarını yerleştirebilir. 1.12.2’de kapı yoktur ve tek hedef minecraft:village değeridir.",
     "config": "Sadece tokmakları kullanmak için dünyayı oluşturmadan önce roads=false ayarla. Hız bonusunu roadSpeedBonus=0 ile kapat."
   },
   "setup": {

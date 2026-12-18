@@ -69,7 +69,7 @@ public final class FabricClassicWorld implements LegacyRoads.Land {
                 if(bounds.length!=6 || bounds[0]>minX+128 || bounds[3]<minX-128 || bounds[2]>minZ+128 || bounds[5]<minZ-128) continue;
                 if(type.equals("Village")) {
                     if(!start.getBoolean("Valid")) continue;
-                    villages.add(new Point(start.getInt("ChunkX")*16+8,start.getInt("ChunkZ")*16+8));
+                    if(RoadConfig.villagesAllowed()) villages.add(new Point(start.getInt("ChunkX")*16+8,start.getInt("ChunkZ")*16+8));
                 }
                 NbtList children=start.getList("Children",10);
                 for(int i=0;i<children.size();i++) {

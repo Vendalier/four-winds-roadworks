@@ -85,6 +85,8 @@
     "stops": "Puedes encontrar un pozo en un cruce, una posada con establo o un puente de madera o piedra en un paso estrecho del río.",
     "speed": "Por defecto avanzas un 15 % más rápido a pie o a caballo por los caminos generados. No se aplica en aldeas, caminos de pisón ni rutas anteriores a 0.4.0.",
     "legacy": "Los mundos nuevos de 1.16.5 en adelante usan la red completa. Los mundos existentes de 1.16.5 conservan sus caminos.",
+    "destinations": "Para que los caminos solo lleven a aldeas de llanura e iglús, selecciónalos en los ajustes del mapa antes de crear el mundo o usa este ejemplo en tu modpack.",
+    "toggles": "Puedes desactivar cada opción por separado. Las entradas y señales existentes se conservan y los jugadores pueden colocar sus propias señales. En 1.12.2 no hay portones y el único destino es minecraft:village.",
     "config": "Para usar solo los pisones, configura roads=false antes de crear el mundo. Con roadSpeedBonus=0 desactivas la bonificación de velocidad."
   },
   "setup": {

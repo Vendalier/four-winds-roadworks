@@ -124,7 +124,7 @@ def main():
                   verification=verification if not path else "",
                   links=local, languages=langs, p=page, title=title, desc=desc, graph=graph, a=base+"assets/",
                   base=base, shots=SHOTS, hero=PHOTOS[page], tools=tools, item=item, jars=jars,
-                  versions=versions, v=version, repo=PROJECT, cf=CURSE, gameid=game_id))
+                  versions=versions, v=version, game=strings, repo=PROJECT, cf=CURSE, gameid=game_id))
             main_content=BeautifulSoup((out/path/"index.html").read_text("utf-8"),"html.parser").main
             for overlay in main_content.select("dialog"):
                 overlay.decompose()

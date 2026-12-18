@@ -85,6 +85,8 @@
     "stops": "Pode haver um poço no cruzamento, uma estalagem com estábulo em viagens longas ou uma ponte de madeira ou pedra na parte estreita do rio.",
     "speed": "A pé ou a cavalo você ganha 15% de velocidade nas estradas geradas por padrão. O bônus não vale nas ruas das vilas, nas vias feitas com soquetes ou nas rotas anteriores à 0.4.0.",
     "legacy": "Mundos novos a partir da versão 1.16.5 usam a rede completa. Mundos já criados na 1.16.5 mantêm suas estradas.",
+    "destinations": "Para que as estradas levem apenas às vilas das planícies e aos iglus, selecione essas estruturas nas configurações do mapa antes de criar o mundo ou use este exemplo no seu modpack.",
+    "toggles": "Você pode desativar cada opção separadamente. Os portões e as placas existentes ficam no lugar e os jogadores ainda podem colocar placas. Na 1.12.2 não há portões e o único destino é minecraft:village.",
     "config": "Para usar só os soquetes, defina roads=false antes de criar o mundo. Use roadSpeedBonus=0 para tirar o bônus."
   },
   "setup": {

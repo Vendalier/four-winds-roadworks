@@ -85,6 +85,8 @@
     "stops": "Na skrzyżowaniu możesz trafić na studnię, na długiej trasie na zajazd ze stajnią, a na zwężeniu rzeki na drewniany lub kamienny most.",
     "speed": "Na wygenerowanych drogach poruszasz się domyślnie o 15% szybciej pieszo i konno. Premia omija uliczki wiosek, drogi z ubijaków i trasy sprzed 0.4.0.",
     "legacy": "Nowe światy od wersji 1.16.5 korzystają z pełnej sieci dróg. Istniejące światy na 1.16.5 zachowują poprzedni układ.",
+    "destinations": "Aby drogi prowadziły tylko do wiosek na równinach i do igloo, wybierz je w ustawieniach mapy przed utworzeniem świata lub użyj tego przykładu w paczce modów.",
+    "toggles": "Każdą opcję możesz wyłączyć osobno. Istniejące bramy i drogowskazy pozostaną na miejscu. Gracze nadal mogą stawiać własne drogowskazy. W 1.12.2 nie ma bram, a jedynym celem jest minecraft:village.",
     "config": "Aby korzystać wyłącznie z ubijaków, ustaw roads=false przed utworzeniem świata. Opcja roadSpeedBonus=0 wyłącza premię."
   },
   "setup": {

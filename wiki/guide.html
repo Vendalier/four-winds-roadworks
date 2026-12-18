@@ -1,6 +1,6 @@
 {% set chapters = {
 'tools': [('surfaces',t.field.surface),('recipes',t.field.recipe),('materials',t.story.calculator),('upgrade',t.story.upgrade),('repair',t.story.care)],
-'roads': [('bridges',t.story.bridge),('travel',t.story.bonus),('world',t.misc.seed),('generation',t.misc.toolsfaq)],
+'roads': [('bridges',t.story.bridge),('destinations',game['fourwindsroadworks.setting.placesWhitelist']),('travel',t.story.bonus),('world',t.misc.seed),('generation',t.misc.toolsfaq)],
 'mods': [('tfc','TerraFirmaCraft'),('via-romana','Via Romana'),('server',t.misc.newfaq)],
 'editor': [('route',t.story.addRoad),('server',t.story.server)]
 } %}
@@ -56,6 +56,18 @@
 <dl><dt>{{ t.shot.bridge }}</dt><dd><code>X 30 · Y 71 · Z −1856</code></dd>
 <dt>{{ t.shot.inn }}</dt><dd><code>X 58 · Y 71.3 · Z −1843</code></dd></dl>
 
+<h2 id="destinations">{{ game['fourwindsroadworks.setting.placesWhitelist'] }}</h2>
+<p>{{ t.trip.destinations }}</p>
+<p>{{ game['fourwindsroadworks.preview.generation'] }} → {{ game['fourwindsroadworks.preview.button.settings'] }} → {{ game['fourwindsroadworks.settings.tab.places'] }}</p>
+<p>{{ game['fourwindsroadworks.setting.placesWhitelist.desc'] }}</p>
+<p><code>config/fourwindsroadworks.properties</code> · Minecraft 1.21.1</p>
+<p><code>placesWhitelist=true</code><br><code>placesAllowed=minecraft:village_plains,minecraft:igloo</code></p>
+<h3>{{ game['fourwindsroadworks.settings.tab.basic'] }}</h3>
+<ul>
+<li>{{ game['fourwindsroadworks.setting.villageGates'] }} · <code>villageGates=false</code></li>
+<li>{{ game['fourwindsroadworks.setting.roadSignposts'] }} · <code>roadSignposts=false</code></li>
+</ul>
+<p>{{ t.trip.toggles }}</p>
 <h2 id="generation">{{ t.misc.toolsfaq }}</h2>
 <p>{{ t.trip.config }}</p>
 {% if "fourwindsroadworks.properties" not in t.trip.config %}<code>config/fourwindsroadworks.properties</code>{% endif %}
@@ -70,7 +82,7 @@
 <p>{{ t.preview.remove }}</p><p>{{ t.preview.spawn }}</p>
 <h2 id="server">{{ t.story.server }}</h2><p>{{ t.preview.export }}</p>
 <code>config/fourwindsroadworks/plans/</code><br><code>server.properties → level-seed</code>
-<h2 id="maps">{{ t.nav.roads }} · 0.7.0</h2>
+<h2 id="maps">{{ t.nav.roads }} · {{ v }}</h2>
 <p>{{ t.preview.maps }}</p><p>{{ t.preview.signs }}</p>
 {% elif p=='mods' %}
 <h2>{{ t.nav.roads }}</h2><p>{{ t.compat.places }}</p><p>{{ t.compat.biomes }}</p>

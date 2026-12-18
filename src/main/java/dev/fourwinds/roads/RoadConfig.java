@@ -109,6 +109,10 @@ final class RoadConfig {
 
     // ---- roadside: add keys below ----
 
+    static final Flag VILLAGE_GATES=flag("villageGates",PLACES,BASIC,true,
+            "Build timber gates at village entrances. Lamps, avenues and direction signs have their own settings.");
+    static final Flag ROAD_SIGNPOSTS=flag("roadSignposts",PLACES,BASIC,true,
+            "Generate direction signs at road junctions and village exits. Does not affect player-made signposts.");
     static final Flag AVENUES=flag("avenues",PLACES,BASIC,true,
             "Trees planted along both sides of the last stretch of road before a village, and lamps on posts by its gate.");
     static final Flag VERGE_PLANTS=flag("vergePlants",PLACES,BASIC,true,
@@ -182,6 +186,12 @@ final class RoadConfig {
     static final Whole IMPERIAL_SHARE=whole("imperialShare",WORLD,ADVANCED,22,0,60,
             "Percent of the rows and of the columns of the crossroads grid whose trunk roads are imperial highways: "
           + "wide, paved with dressed stone, lit in pairs.");
+    static final Flag PLACES_WHITELIST=flag("placesWhitelist",WORLD,BASIC,false,
+            "Only connect structures selected in placesAllowed. An empty whitelist leaves crossroads but no structure "
+          + "destinations. The normal exclusion list (placesOff) is kept for when whitelist mode is off.");
+    static final Text PLACES_ALLOWED=text("placesAllowed",WORLD,BASIC,"",null,
+            "When placesWhitelist=true, select destinations by structure id, #structure_tag or mod id, separated by "
+          + "commas. Example: #minecraft:village,minecraft:igloo. Use placesExtra to register additional destinations.");
     static final Text PLACES_OFF=text("placesOff",WORLD,BASIC,"",null,
             "Structures no road leads to, separated by commas: a structure (minecraft:igloo), every structure of a "
           + "mod (yungsbetterdungeons) or a structure tag (#minecraft:village). Empty: every place in the "

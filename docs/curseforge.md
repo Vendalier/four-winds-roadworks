@@ -42,7 +42,7 @@ Cartographers and wandering traders can sell you **road maps** that show routes 
 
 ## ![The Road Editor](curseforge/en-editor.png)
 
-In **0.7.0**, pick a track, lane or trunk road on the map and click where it should start and end. The **Road Editor** finds a way across the terrain and draws the route.
+Pick a track, lane or trunk road on the map and click where it should start and end. The **Road Editor** finds a way across the terrain and draws the route.
 
 ![Drawing a route to the cherry grove, then following it in the world.](gallery/editor.gif)
 
@@ -52,7 +52,11 @@ Here’s the route from the map above. The new road crosses the river on the exi
 
 You can drag a bend around a building plot, remove a road or move spawn. Once you create the world, the roads generate as you explore.
 
-For a modpack, you can choose which structures get road connections. For a server, export the plan and use it to start a new world with the same seed, preset, mods and loader versions.
+Want roads to lead only to villages and igloos? Open **Generation → All Settings… → Places** before creating the world. Turn on **Structure whitelist**, then open **minecraft** and select **igloo** and the village types you want. You can also select structures from other mods.
+
+Under **Basic**, turn off **Village gates** to leave village entrances open. Turn off **Road signs** to leave the signposting to your players.
+
+For a server, export the plan and use it to start a new world with the same seed, preset, mods and loader versions.
 
 [Editor controls](https://grodionn.github.io/four-winds-roadworks/editor/) · [Using a plan on a server](https://grodionn.github.io/four-winds-roadworks/editor/#server)
 
@@ -68,7 +72,7 @@ Yes. On Minecraft 1.16.5 and later, choose **No roads** when creating a world. Y
 
 **Which versions have the editor?**
 
-Four Winds 0.7.0 includes the editor on supported versions from Minecraft 1.16.5 onwards. Both 1.12.2 builds keep the older road system. On 1.12.2, only Forge has rammers.
+The editor is available on supported versions from Minecraft 1.16.5 onwards. Both 1.12.2 builds keep the four main roads. You can turn off village turnoffs and signs in the [config file](https://grodionn.github.io/four-winds-roadworks/roads/#destinations). Only Forge has rammers on 1.12.2.
 
 **Do my friends need the mod too?**
 

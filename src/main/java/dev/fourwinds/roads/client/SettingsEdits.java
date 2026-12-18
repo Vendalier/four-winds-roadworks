@@ -12,6 +12,7 @@ import java.util.Objects;
  * {@code /fourwinds config}.
  */
 final class SettingsEdits {
+    static final String WHITELIST="placesWhitelist", ALLOWED="placesAllowed";
     static final String PLACES_OFF="placesOff", PLACES_EXTRA="placesExtra", ROADS="roads";
     static final String SHARE="crossroadsShare", LINKS="extraLinks";
     /** The longest line sent: a command of the game takes 256 characters with its slash and "fourwinds config ". */
@@ -19,7 +20,7 @@ final class SettingsEdits {
 
     final SettingsData data;
     final Map<String,String> values=new LinkedHashMap<>();
-    final List<String> off, extra;
+    final List<String> off, allowed, extra;
     /** The roads were switched in a world with explored land, after the screen asked. */
     boolean roadsConfirmed;
     String saveAs;
@@ -27,6 +28,7 @@ final class SettingsEdits {
     SettingsEdits(SettingsData data) {
         this.data=data;
         for (var key:data.keys) values.put(key.name(),key.value());
+        allowed=new ArrayList<>(entries(values.get(ALLOWED)));
         off=new ArrayList<>(entries(values.get(PLACES_OFF)));
         extra=new ArrayList<>(entries(values.get(PLACES_EXTRA)));
     }
@@ -54,6 +56,7 @@ final class SettingsEdits {
     /** Takes back the values chosen for the new world, when the screen opens again from the create-world screen. */
     void restore(Map<String,String> chosen) {
         chosen.forEach(this::set);
+        if (chosen.containsKey(ALLOWED)) { allowed.clear(); allowed.addAll(entries(chosen.get(ALLOWED))); }
         if (chosen.containsKey(PLACES_OFF)) { off.clear(); off.addAll(entries(chosen.get(PLACES_OFF))); }
         if (chosen.containsKey(PLACES_EXTRA)) { extra.clear(); extra.addAll(entries(chosen.get(PLACES_EXTRA))); }
     }
@@ -88,7 +91,7 @@ final class SettingsEdits {
         for (var p:data.presets) {
             boolean same=true;
             for (var e:state(p).entrySet()) {
-                String now=e.getKey().equals(PLACES_OFF)?String.join(",",off):e.getKey().equals(PLACES_EXTRA)?String.join(",",extra)
+                String now=e.getKey().equals(ALLOWED)?String.join(",",allowed):e.getKey().equals(PLACES_OFF)?String.join(",",off):e.getKey().equals(PLACES_EXTRA)?String.join(",",extra)
                         :values.get(e.getKey());
                 if (!e.getValue().equals(now)) { same=false; break; }
             }
@@ -103,6 +106,7 @@ final class SettingsEdits {
             var key=data.byName.get(e.getKey());
             if (key==null || (key.world() && data.explored)) continue;
             if (key.name().equals(PLACES_OFF)) { off.clear(); off.addAll(entries(e.getValue())); }
+            else if (key.name().equals(ALLOWED)) { allowed.clear(); allowed.addAll(entries(e.getValue())); }
             else if (key.name().equals(PLACES_EXTRA)) { extra.clear(); extra.addAll(entries(e.getValue())); }
             else values.put(key.name(),e.getValue());
         }
@@ -110,34 +114,57 @@ final class SettingsEdits {
 
     // ---- places ------------------------------------------------------------------------------------------
 
-    /** Why a structure gets no road: its mod, a #tag or itself is left out; null when it gets one. */
-    String offBy(SettingsData.Structure s) {
-        if (off.contains(s.mod())) return s.mod();
-        for (String tag:s.tags()) if (off.contains(tag)) return tag;
-        return off.contains(s.id())?s.id():null;
+    boolean whitelist() { return Boolean.parseBoolean(value(WHITELIST)); }
+    List<String> filter() { return whitelist()?allowed:off; }
+
+    /** A whole mod or tag takes precedence over an individual selection. */
+    String listedBy(SettingsData.Structure s) {
+        var list=filter();
+        if (list.contains(s.mod())) return s.mod();
+        for (String tag:s.tags()) if (list.contains(tag)) return tag;
+        return list.contains(s.id())?s.id():null;
     }
 
+    boolean connects(SettingsData.Structure s) { return (listedBy(s)!=null)==whitelist(); }
+
     void toggle(String entry) {
-        if (!off.remove(entry)) off.add(entry);
+        if (!filter().remove(entry)) filter().add(entry);
+    }
+
+    private List<String> original(String name) {
+        var key=data.byName.get(name);
+        return entries(key==null?null:key.value());
+    }
+
+    private void changes(List<String> out,boolean include) {
+        var before=original(include?ALLOWED:PLACES_OFF);
+        var after=include?allowed:off;
+        for (String e:before) if (!after.contains(e)) out.add((include?"places off ":"places on ")+e);
+        for (String e:after) if (!before.contains(e)) out.add((include?"places on ":"places off ")+e);
     }
 
     // ---- what to send ------------------------------------------------------------------------------------
 
+    private static boolean list(String name) {
+        return name.equals(ALLOWED) || name.equals(PLACES_OFF) || name.equals(PLACES_EXTRA);
+    }
+
     boolean any() {
         if (roadsConfirmed || saveAs!=null) return true;
-        for (var key:data.keys) if (!key.name().equals(PLACES_OFF) && !key.name().equals(PLACES_EXTRA) && changed(key.name())) return true;
-        return !off.equals(entries(data.byName.containsKey(PLACES_OFF)?data.byName.get(PLACES_OFF).value():""))
-                || !extra.equals(entries(data.byName.containsKey(PLACES_EXTRA)?data.byName.get(PLACES_EXTRA).value():""));
+        for (var key:data.keys) if (!list(key.name()) && changed(key.name())) return true;
+        return !off.equals(original(PLACES_OFF)) || !allowed.equals(original(ALLOWED)) || !extra.equals(original(PLACES_EXTRA));
     }
 
     /** The changes in the words of {@code /fourwinds config}, in the order they are to be made. */
     List<String> lines() {
         var out=new ArrayList<String>();
+        // "places on/off" edits the currently active list. Flush the old list before switching modes.
+        if (changed(WHITELIST)) changes(out,!whitelist());
         var line=new StringBuilder();
         String confirm=null;
         for (var key:data.keys) {
             String name=key.name();
-            if (name.equals(PLACES_OFF) || name.equals(PLACES_EXTRA) || !changed(name)) continue;
+            if (list(name) || !changed(name)) continue;
             if (name.equals(ROADS) && data.explored) {
                 if (roadsConfirmed) confirm="confirm "+ROADS+" "+values.get(ROADS);
                 continue;
@@ -149,12 +176,10 @@ final class SettingsEdits {
         }
         if (line.length()>0) out.add("apply "+line);
         if (confirm!=null) out.add(confirm);
-        var oldOff=entries(data.byName.containsKey(PLACES_OFF)?data.byName.get(PLACES_OFF).value():"");
-        for (String e:oldOff) if (!off.contains(e)) out.add("places on "+e);
-        for (String e:off) if (!oldOff.contains(e)) out.add("places off "+e);
-        var oldExtra=entries(data.byName.containsKey(PLACES_EXTRA)?data.byName.get(PLACES_EXTRA).value():"");
+        var oldExtra=original(PLACES_EXTRA);
         for (String e:oldExtra) if (!extra.contains(e)) out.add("places remove "+id(e));
         for (String e:extra) if (!oldExtra.contains(e)) out.add("places add "+(e.startsWith("village=")?"village ":"landmark ")+id(e));
+        changes(out,whitelist());
         if (saveAs!=null) out.add("preset save "+saveAs);
         return out;
     }
@@ -162,6 +187,7 @@ final class SettingsEdits {
     /** Every value, for the world being created: the places as the screen left them. */
     Map<String,String> all() {
         var out=new LinkedHashMap<>(values);
+        if (out.containsKey(ALLOWED)) out.put(ALLOWED,String.join(",",allowed));
         if (out.containsKey(PLACES_OFF)) out.put(PLACES_OFF,String.join(",",off));
         if (out.containsKey(PLACES_EXTRA)) out.put(PLACES_EXTRA,String.join(",",extra));
         return out;

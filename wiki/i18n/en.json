@@ -85,6 +85,8 @@
     "stops": "A long journey can take you past an inn with a stable, or a caravan camp in the desert. Wooden bridges cross narrow streams and stone arches span wider rivers.",
     "speed": "Walking and riding on generated roads are 15% faster by default. Village streets, roads laid with rammers and routes built before 0.4.0 give no bonus.",
     "legacy": "New worlds on 1.16.5 and later use the full road network. Existing 1.16.5 worlds keep their original layout.",
+    "destinations": "Want roads to lead only to plains villages and igloos? Pick them on the map’s settings screen before creating the world, or use this example in your modpack.",
+    "toggles": "Turn either off on its own. Existing gates and signs stay put, and players can still place signs. Minecraft 1.12.2 has no gates. Its only destination is minecraft:village.",
     "config": "Yes. Set roads=false in config/fourwindsroadworks.properties before you create the world. You can still use rammers."
   },
   "setup": {

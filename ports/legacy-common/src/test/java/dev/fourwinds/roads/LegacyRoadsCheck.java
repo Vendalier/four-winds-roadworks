@@ -19,6 +19,9 @@ public final class LegacyRoadsCheck {
         final Set<Point> lights = new HashSet<>();
         int tileX, tileZ;
         boolean reserve;
+        boolean signs=true;
+        public boolean signposts() { return signs; }
+        int signCount;
 
         public long seed() { return 38473917L; }
         public int sea() { return 63; }
@@ -39,7 +42,7 @@ public final class LegacyRoadsCheck {
         }
         public boolean firm(int x,int y,int z) { return y<=bed(x,z); }
         public boolean openForStop(int x,int y,int z) { return y>bed(x,z); }
-        public void waypost(int x, int y, int z, Spur destination) { }
+        public void waypost(int x, int y, int z, Spur destination) { signCount++; }
         public void lighthouse(PierLayout pier, int x, int z) {
             Point centre = pier.point(PierLayout.TOWER, PierLayout.TOWER_SIDE);
             if (centre.x() >= x && centre.x() < x+16 && centre.z() >= z && centre.z() < z+16) lights.add(centre);
@@ -131,7 +134,22 @@ public final class LegacyRoadsCheck {
         }
     }
 
+    private static void checkSignposts() {
+        Coast land=new Coast();
+        LegacyRoads roads=new LegacyRoads();
+        Point crossing=RoadSection.survey(0,0,land.sea(),land::bed).point();
+        land.tileX=crossing.x();
+        land.tileZ=crossing.z();
+        land.signs=false;
+        roads.generate(land,land.tileX,land.tileZ);
+        require(land.signCount==0 && !land.blocks.isEmpty(),"turn off posts without removing roads");
+        land.signs=true;
+        roads.generate(land,land.tileX,land.tileZ);
+        require(land.signCount==1,"missing sign at a crossroads");
+    }
+
     public static void main(String[] args) {
+        checkSignposts();
         checkVaults();
         checkPiers();
         checkGravelBar();

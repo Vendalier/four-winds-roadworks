@@ -5,12 +5,10 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.ChatFormatting;
@@ -48,8 +46,8 @@ final class RoadConfigCommand {
     private static final Map<String,List<String>> SECTIONS=new LinkedHashMap<>();
     static {
         SECTIONS.put("roads",List.of("roads","styles","switchbacks","onwardRoads","forgottenRoads","modPlaces","mergeRoads"));
-        SECTIONS.put("network",List.of("crossroadsShare","extraLinks","imperialShare","placesOff","placesExtra"));
-        SECTIONS.put("roadside",List.of("avenues","vergePlants","roadsideInns","crossroadsWells","noticeBoards","waysideShrines",
+        SECTIONS.put("network",List.of("crossroadsShare","extraLinks","imperialShare","placesWhitelist","placesAllowed","placesOff","placesExtra"));
+        SECTIONS.put("roadside",List.of("villageGates","roadSignposts","avenues","vergePlants","roadsideInns","crossroadsWells","noticeBoards","waysideShrines",
                 "passCairns","caravanCamps","outpostWarnings"));
         SECTIONS.put("lights",List.of("roadLights","roadLightDensity","roadLightsOnTracks","roadLightsOnLanes","roadLightsOnHighways",
                 "roadLightsAtBridges","roadLightsAtCrossroads"));
@@ -190,7 +188,7 @@ final class RoadConfigCommand {
         boolean fixed=key.kind==RoadConfig.Kind.WORLD && explored() && !key.stoppable();
         if (!fixed) {
             if (key instanceof RoadConfig.Text text && text.choices().isEmpty()) {
-                String command=key==RoadConfig.PLACES_OFF || key==RoadConfig.PLACES_EXTRA?"/fourwinds config places"
+                String command=key==RoadConfig.PLACES_OFF || key==RoadConfig.PLACES_EXTRA || key==RoadConfig.PLACES_ALLOWED?"/fourwinds config places"
                         :"/fourwinds config set "+key.name+" "+shown;
                 line.append(ToolApi.click(RoadGame.translated(KEY+"edit"),command,key==RoadConfig.PLACES_OFF || key==RoadConfig.PLACES_EXTRA,
                         RoadGame.literal(command))).append(" ");
@@ -466,6 +464,8 @@ final class RoadConfigCommand {
             groups.add(Places.members(registry,VillageAccess.MOD_LANDMARKS));
             groups.add(Places.members(registry,VillageAccess.MOD_RUINS));
         }
+        for (String e:Places.entries(RoadConfig.PLACES_EXTRA.get()))
+            groups.add(Places.named(registry,Places.extra(e).entry()));
         for (var group:groups) for (var holder:group) holder.unwrapKey().map(RoadGame::keyId).ifPresent(id -> {
             var list=byMod.computeIfAbsent(id.getNamespace(),k -> new ArrayList<>());
             if (!list.contains(id.toString())) list.add(id.toString());
@@ -474,17 +474,8 @@ final class RoadConfigCommand {
         return byMod;
     }
 
-    // The ids placesOff leaves out, its tags looked up; and the mods it leaves out whole.
     private static Places.Choice offNow(Reply out) {
-        var registry=RoadApi.registry(out.server().registryAccess(),RoadApi.STRUCTURE);
-        var ids=new HashSet<String>();
-        var mods=new HashSet<String>();
-        for (String entry:Places.entries(RoadConfig.PLACES_OFF.get())) {
-            if (entry.startsWith("#") || entry.contains(":")) {
-                for (var h:Places.named(registry,entry)) h.unwrapKey().map(RoadGame::keyId).ifPresent(k -> ids.add(k.toString()));
-            } else mods.add(entry);
-        }
-        return new Places.Choice(Set.copyOf(ids),Set.copyOf(mods),List.of());
+        return Places.readChoice(RoadApi.registry(out.server().registryAccess(),RoadApi.STRUCTURE));
     }
 
     private static int places(Reply out) {
@@ -501,7 +492,7 @@ final class RoadConfigCommand {
             line.append(ToolApi.click(RoadGame.literal(mod),"/fourwinds config places mod "+mod,true,RoadGame.translated(KEY+"places.of",mod)));
             line.append(RoadGame.literal(" ")).append(RoadGame.translated(KEY+"places.count",String.valueOf(on),String.valueOf(e.getValue().size())));
             if (!fixed) {
-                boolean whole=off.offMods().contains(mod);
+                boolean whole=off.mods().contains(mod)!=off.whitelist();
                 line.append(RoadGame.literal(" ")).append(ToolApi.click(RoadGame.translated(KEY+(whole?"places.on":"places.off")),
                         "/fourwinds config places "+(whole?"on ":"off ")+mod,true,RoadGame.literal("/fourwinds config places "+(whole?"on ":"off ")+mod)));
             }
@@ -535,7 +526,7 @@ final class RoadConfigCommand {
             boolean isOff=off.off(id);
             MutableComponent line=RoadGame.literal(" "+id+" = ").append(RoadGame.translated(KEY+(isOff?"places.is_off":"places.is_on"))).append(RoadGame.literal(" "));
             if (!fixed) {
-                if (isOff && off.offMods().contains(mod)) line.append(grey(RoadGame.translated(KEY+"places.whole_mod",mod)));
+                if (off.mods().contains(mod)) line.append(grey(RoadGame.translated("fourwindsroadworks.settings.places.whole")));
                 else line.append(ToolApi.click(RoadGame.translated(KEY+(isOff?"places.on":"places.off")),"/fourwinds config places "+(isOff?"on ":"off ")+id,true,
                         RoadGame.literal("/fourwinds config places "+(isOff?"on ":"off ")+id)));
             }
@@ -544,14 +535,14 @@ final class RoadConfigCommand {
         return 1;
     }
 
-    // Leaves a structure, a #tag or a whole mod out of the places roads lead to, or takes it back.
+    // "on" always means connect. In whitelist mode this adds to the list, otherwise it removes an exclusion.
     private static int off(Reply out,String entry,boolean leaveOut) {
         String e=entry.trim();
-        var registry=RoadApi.registry(out.server().registryAccess(),RoadApi.STRUCTURE);
-        boolean known=e.startsWith("#") || e.contains(":")?!Places.named(registry,e).isEmpty():placesByMod(out).containsKey(e);
-        var entries=new ArrayList<>(Places.entries(RoadConfig.PLACES_OFF.get()));
-        if (leaveOut) {
-            if (!known) {
+        boolean whitelist=RoadConfig.PLACES_WHITELIST.get();
+        var filter=whitelist?RoadConfig.PLACES_ALLOWED:RoadConfig.PLACES_OFF;
+        var entries=new ArrayList<>(Places.entries(filter.get()));
+        if (leaveOut!=whitelist) {
+            if (out.server()!=null && !knownPlace(out,e)) {
                 out.fail(RoadGame.translated(KEY+"places.unknown",e));
                 return 0;
             }
@@ -560,13 +551,17 @@ final class RoadConfigCommand {
             out.fail(RoadGame.translated(KEY+"places.not_listed",e));
             return 0;
         }
-        return setList(out,RoadConfig.PLACES_OFF,entries);
+        return setList(out,filter,entries);
+    }
+
+    private static boolean knownPlace(Reply out,String e) {
+        if (!e.startsWith("#") && !e.contains(":")) return placesByMod(out).containsKey(e);
+        return !Places.named(RoadApi.registry(out.server().registryAccess(),RoadApi.STRUCTURE),e).isEmpty();
     }
 
     private static int add(Reply out,String entry,boolean landmark) {
         String e=entry.trim();
-        var registry=RoadApi.registry(out.server().registryAccess(),RoadApi.STRUCTURE);
-        if (Places.named(registry,e).isEmpty()) {
+        if (out.server()!=null && Places.named(RoadApi.registry(out.server().registryAccess(),RoadApi.STRUCTURE),e).isEmpty()) {
             out.fail(RoadGame.translated(KEY+"places.unknown",e));
             return 0;
         }

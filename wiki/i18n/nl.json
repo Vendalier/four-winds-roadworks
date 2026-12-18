@@ -85,6 +85,8 @@
     "stops": "Soms vind je een put bij een kruispunt, een herberg met stal langs een lange route of een houten of stenen brug over een smalle rivier.",
     "speed": "Op gegenereerde wegen ga je standaard 15% sneller te voet en te paard. Dit geldt niet voor dorpsstraten, zelf aangelegde wegen en routes van vóór 0.4.0.",
     "legacy": "Nieuwe werelden vanaf 1.16.5 krijgen het volledige wegennet. Bestaande werelden op 1.16.5 houden hun oorspronkelijke wegen.",
+    "destinations": "Wil je alleen wegen naar dorpen op de vlaktes en naar iglo’s? Kies ze in de kaartinstellingen voordat je de wereld maakt of gebruik dit voorbeeld in je modpack.",
+    "toggles": "Je kunt beide opties apart uitzetten. Bestaande poorten en wegwijzers blijven staan en spelers kunnen zelf wegwijzers plaatsen. In 1.12.2 zijn er geen poorten en is minecraft:village de enige bestemming.",
     "config": "Wil je alleen stampers? Stel voor het maken van de wereld roads=false in. Met roadSpeedBonus=0 zet je de snelheidsbonus uit."
   },
   "setup": {

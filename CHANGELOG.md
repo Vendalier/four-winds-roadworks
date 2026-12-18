@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1
+
+- **Structure whitelist.** In the Road Editor, open **Generation → All Settings… → Places** and turn on **Structure whitelist**. Pick the structures or mods that roads should lead to. With an empty list, roads still run between crossroads. The old exclusion list is kept if you switch back.
+- **Village gates and road signs.** Turn either off under **Basic**. The changes apply to newly explored land. Player signposts and outpost warnings have their own settings.
+- **Modpacks and servers.** Set `placesWhitelist=true` and list structure IDs, mod IDs or structure tags in `placesAllowed` before creating a world. Use `villageGates=false` and `roadSignposts=false` independently. Defaults match 0.7.0.
+- **Minecraft 1.12.2.** On Forge and Legacy Fabric, the config file controls generated signs and village turnoffs. The original four roads remain. Villages (`minecraft:village`) are the only supported destination on this version, which has no village gates.
+
 ## 0.7.0
 
 - **Road Editor.** Add and reroute roads on the map before world creation. Choose a track, lane or trunk road, drag control points, change spawn and export plans for dedicated servers. The editor is available on supported versions from 1.16.5 onwards.

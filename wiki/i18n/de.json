@@ -85,6 +85,8 @@
     "stops": "An Kreuzungen stehen mitunter Brunnen und an langen Straßen Gasthäuser mit Stall. Holz- oder Steinbrücken überspannen Flussengen.",
     "speed": "Auf generierten Straßen bist du zu Fuß und zu Pferd standardmäßig 15 % schneller. Dorfwege, selbst gebaute Wege und Straßen vor 0.4.0 zählen nicht.",
     "legacy": "Neue Welten ab 1.16.5 nutzen das vollständige Straßennetz. Bestehende Welten auf 1.16.5 behalten ihre bisherigen Straßen.",
+    "destinations": "Sollen Straßen nur zu Dörfern in Ebenen und zu Iglus führen? Wähle sie vor der Welterstellung auf der Karte aus oder übernimm dieses Beispiel in dein Modpack.",
+    "toggles": "Beide Optionen lassen sich einzeln abschalten. Vorhandene Tore und Wegweiser bleiben stehen. Spieler können weiterhin Wegweiser setzen. In 1.12.2 gibt es keine Tore und nur ein Ziel (minecraft:village).",
     "config": "Für reinen Handbau setze vor dem Erstellen der Welt roads=false. Mit roadSpeedBonus=0 entfällt der Geschwindigkeitsbonus."
   },
   "setup": {

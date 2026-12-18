@@ -495,24 +495,27 @@ public abstract class SettingsCore extends Screen {
             })));
             var cells=new ArrayList<Cell>();
             for (var s:data.byMod.getOrDefault(mod,List.of())) cells.add((x,y,w) -> {
-                String by=edits.offBy(s);
+                String by=edits.listedBy(s);
                 String path=s.id().substring(s.id().indexOf(':')+1);
-                var b=button(x,y,w,HIGH,RoadGame.translated("options.generic_value",RoadGame.literal(path),onOff(by==null)),() -> {
+                var b=button(x,y,w,HIGH,RoadGame.translated("options.generic_value",RoadGame.literal(path),onOff(edits.connects(s))),() -> {
                     edits.toggle(s.id()); rebuild();
                 });
                 b.active=!fixed && (by==null || by.equals(s.id()));
-                tooltip(b,by!=null && !by.equals(s.id())?RoadGame.translated(T+"places.off_by",s.id(),by):RoadGame.literal(s.id()));
+                tooltip(b,by!=null && !by.equals(s.id())?(edits.whitelist()?RoadGame.literal(s.id()+" ("+by+")")
+                        :RoadGame.translated(T+"places.off_by",s.id(),by)):RoadGame.literal(s.id()));
                 return b;
             });
             for (int i=0;i<cells.size();i+=2) rows.add(new Row(null,0,cells.get(i),i+1<cells.size()?cells.get(i+1):null,null));
             return rows;
         }
+        var mode=data.byName.get(SettingsEdits.WHITELIST);
+        if (mode!=null) rows.add(new Row(null,0,null,null,keyCell(mode)));
         if (data.byMod.isEmpty()) rows.add(new Row(RoadGame.translated(T+"places.no_registry"),GREY,null,null,null));
         else rows.add(new Row(RoadGame.translated(C+"places.title"),WHITE,null,null,null));
         for (var e:data.byMod.entrySet()) {
             String m=e.getKey();
             int on=0;
-            for (var s:e.getValue()) if (edits.offBy(s)==null) on++;
+            for (var s:e.getValue()) if (edits.connects(s)) on++;
             int count=on;
             rows.add(new Row(null,0,(x,y,w) -> {
                 var b=button(x,y,w,HIGH,RoadGame.literal(m+": ").append(RoadGame.translated(C+"places.count",String.valueOf(count),
@@ -520,8 +523,8 @@ public abstract class SettingsCore extends Screen {
                 tooltip(b,RoadGame.translated(C+"places.of",m));
                 return b;
             },(x,y,w) -> {
-                boolean whole=edits.off.contains(m);
-                var b=button(x,y,w,HIGH,RoadGame.translated("options.generic_value",RoadGame.translated(T+"places.whole"),onOff(!whole)),() -> {
+                boolean whole=edits.filter().contains(m)==edits.whitelist();
+                var b=button(x,y,w,HIGH,RoadGame.translated("options.generic_value",RoadGame.translated(T+"places.whole"),onOff(whole)),() -> {
                     edits.toggle(m); rebuild();
                 });
                 b.active=!fixed;
@@ -530,14 +533,18 @@ public abstract class SettingsCore extends Screen {
             },null));
         }
         var tags=new ArrayList<String>();
-        for (String entry:edits.off) if (entry.startsWith("#")) tags.add(entry);
+        for (String entry:edits.filter()) if (entry.startsWith("#") || data.byMod.isEmpty()) tags.add(entry);
         if (!tags.isEmpty()) {
-            rows.add(new Row(RoadGame.translated(T+"places.tags"),WHITE,null,null,null));
-            for (String tag:tags) rows.add(entryRow(tag,() -> edits.off.remove(tag),fixed));
+            var title=edits.whitelist()?"fourwindsroadworks.setting.placesAllowed":T+"places.tags";
+            rows.add(new Row(RoadGame.translated(title),WHITE,null,null,null));
+            for (String tag:tags) rows.add(entryRow(tag,() -> edits.filter().remove(tag),fixed));
         }
         if (!edits.extra.isEmpty()) {
             rows.add(new Row(RoadGame.translated(C+"places.added"),WHITE,null,null,null));
-            for (String entry:new ArrayList<>(edits.extra)) rows.add(entryRow(entry,() -> edits.extra.remove(entry),fixed));
+            for (String entry:new ArrayList<>(edits.extra)) rows.add(entryRow(entry,() -> {
+                edits.extra.remove(entry);
+                if (edits.whitelist()) edits.allowed.remove(SettingsEdits.id(entry));
+            },fixed));
         }
         if (!fixed) {
             rows.add(new Row(RoadGame.translated(T+"places.add"),WHITE,null,null,null));
@@ -579,6 +586,7 @@ public abstract class SettingsCore extends Screen {
         } else {
             edits.extra.removeIf(e -> SettingsEdits.id(e).equals(id));
             edits.extra.add((landmark?"landmark=":"village=")+id);
+            if (edits.whitelist() && !edits.allowed.contains(id)) edits.allowed.add(id);
             adding="";
             addProblem=null;
         }

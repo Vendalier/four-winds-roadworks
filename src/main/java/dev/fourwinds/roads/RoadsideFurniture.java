@@ -266,11 +266,14 @@ final class RoadsideFurniture {
 
     // A timber gate a few blocks before the first street: two posts, a beam with a ridge of boards and knee braces.
     private void gate(Route spur,boolean first) {
-        if (styled) dressing.nameBoard(spur,first,GATE_SET);
         if (spur.length()<14+GATE_SET) return;
         int t=first?spur.start()+GATE_SET:spur.end()-GATE_SET;
         var lane=terrain.survey(spur);
-        if (!near(lane.point(t,0),8)) return;
+        Point centre=lane.point(t,0);
+        // Both sides of a gate must use the same setting across a chunk boundary.
+        if (!RoadConfig.VILLAGE_GATES.near(centre.x(),centre.z(),8)) return;
+        if (styled) dressing.nameBoard(spur,first,GATE_SET);
+        if (!near(centre,8)) return;
         for (int d=-3;d<=3;d++) if (lane.raised(t+d)) return;
         int grade=grade(spur,t);
         int left=terrain.finish.edge(spur,t,-1)-1,right=terrain.finish.edge(spur,t,1)+1;

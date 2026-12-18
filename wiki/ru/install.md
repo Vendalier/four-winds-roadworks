@@ -2,7 +2,7 @@
 
 ## Какой файл скачать?
 
-На [странице релизов](https://github.com/grodionn/four-winds-roadworks/releases) выберите JAR для своей версии Minecraft Java Edition и загрузчика. Например, для Forge 1.20.1 в релизе 0.7.0 нужен `four-winds-roadworks-1.20.1-forge-0.7.0.jar`.
+На [странице релизов](https://github.com/grodionn/four-winds-roadworks/releases) выберите JAR для своей версии Minecraft Java Edition и загрузчика. Например, для Forge 1.20.1 в релизе 0.7.1 нужен `four-winds-roadworks-1.20.1-forge-0.7.1.jar`.
 
 ## Куда положить JAR?
 
