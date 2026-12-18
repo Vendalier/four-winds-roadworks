@@ -23,7 +23,11 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r wiki/requirements.txt
       - run: python wiki/build.py
+        env:
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
       - run: python wiki/test_site.py build/wiki
+        env:
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: build/wiki

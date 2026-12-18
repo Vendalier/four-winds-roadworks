@@ -4,7 +4,7 @@
 
 [Installation](#playing) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/grodions-four-winds-roadworks) · [Gallery](docs/gallery/README.md) · [Wiki in 15 languages](https://grodionn.github.io/four-winds-roadworks/) · [Player guide](wiki/en/index.md) · [Report an issue](https://github.com/grodionn/four-winds-roadworks/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [Russian edition](README.ru.md)
 
-[Build roads as you walk](wiki/en/rammers.md) with one of four rammers. Four Winds Roadworks also [generates roads between villages](wiki/en/roads.md), with bridges, inns and signposts along the way. Before you create a world, the [Road Editor](wiki/en/editor.md) lets you add a road, change its course or move spawn.
+[Build roads as you walk](https://grodionn.github.io/four-winds-roadworks/rammers/) with one of four rammers. Four Winds Roadworks also [generates roads between villages](https://grodionn.github.io/four-winds-roadworks/roads/), with bridges, inns and signposts along the way. Before you create a world, the [Road Editor](https://grodionn.github.io/four-winds-roadworks/editor/) lets you add a road, change its course or move spawn.
 
 [![Two routes share a stone bridge, then fork on the bank](docs/gallery/shared.jpg)](docs/gallery/README.md)
 

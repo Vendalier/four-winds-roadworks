@@ -1,5 +1,6 @@
 """Check the published directory including hreflang return links and downloads."""
 import json
+import os
 from pathlib import Path
 import sys
 from urllib.parse import urldefrag, urlparse
@@ -17,6 +18,10 @@ index = ET.parse(out / "sitemap.xml").findall("{*}url/{*}loc")
 base = BeautifulSoup((out/"index.html").read_text("utf8"), "html.parser").find(rel="canonical")["href"]
 assert base.startswith("https://") and base.endswith("/")
 pages = {}
+titles = set()
+descriptions = set()
+links = {}
+verification = os.getenv("GOOGLE_SITE_VERIFICATION", "").strip()
 anchors = []
 visible = set()
 for lang in LANG:
@@ -30,6 +35,9 @@ for lang in LANG:
         assert all(x not in raw for x in ["built-in method","127.0.0.1","<undefined","�","{{ ", "{% "]), path
         doc = BeautifulSoup(raw,"html.parser")
         assert doc.html["lang"] == lang and len(doc.select("h1")) == 1
+        proofs = [tag["content"] for tag in doc.select('head meta[name="google-site-verification"]')]
+        assert proofs == ([verification] if verification and url == base else []), path
+        assert len(doc.select("link[rel=canonical]")) == 1, path
         assert doc.select_one("link[rel=canonical]")["href"] == url
         alternates = {k:base + route(k,page) for k in LANG}
         alternates["x-default"] = alternates["en"]
@@ -39,6 +47,13 @@ for lang in LANG:
         assert doc.title.string and "Four Winds Roadworks" in doc.title.string
         graph = json.loads(doc.select_one('script[type="application/ld+json"]').string)["@graph"]
         assert graph[1]["url"] == url and graph[1]["inLanguage"] == lang
+        description = doc.select_one("meta[name=description]")["content"]
+        assert graph[1]["name"] == doc.title.string == doc.select_one('meta[property="og:title"]')["content"]
+        assert graph[1]["description"] == description == doc.select_one('meta[property="og:description"]')["content"]
+        assert doc.title.string not in titles and description not in descriptions, path
+        titles.add(doc.title.string)
+        descriptions.add(description)
+        links[url] = {urldefrag(a["href"])[0] for a in doc.select("body a[href]")}
         assert graph[2]["softwareVersion"] == version
         assert "noindex" not in doc.select_one("meta[name=robots]")["content"]
         visible.add(url)
@@ -84,6 +99,15 @@ for lang in LANG:
 for link,fragment in anchors:
     assert link in pages and (not fragment or fragment in pages[link]), (link,fragment)
 assert len(index)==len(visible) and {e.text for e in index}==visible
+reachable = set()
+todo = {base}
+while todo:
+    current = todo.pop()
+    reachable.add(current)
+    todo.update((links[current] & visible) - reachable)
+assert reachable == visible, sorted(visible - reachable)
+error = BeautifulSoup((out/"404.html").read_text("utf8"), "html.parser")
+assert "noindex" in error.select_one("meta[name=robots]")["content"]
 assert len(pages)==90 and len(visible)==90
 assert (out/"404.html").is_file()
 print(f"Validated {len(pages)} pages, {len(anchors)} internal links and {len(files)} release files.")

@@ -39,6 +39,13 @@
     "editor": "Dessinez vos routes sur la carte",
     "install": "Télécharger et installer Four Winds Roadworks"
   },
+  "search": {
+    "home": "Mod de routes pour Minecraft",
+    "roads": "Génération des routes entre villages dans Minecraft",
+    "description": "Pavez une rue en marchant avec une dame. Le mod relie les villages par des routes avec des ponts et des panneaux. Tracez vos propres itinéraires sur la carte.",
+    "tools": "Construire une route avec une dame",
+    "editor": "Tracer un itinéraire dans l’éditeur de routes"
+  },
   "lead": {
     "home": "Avec une dame, vous pouvez paver toute une rue en un seul passage. Four Winds génère aussi des routes entre les villages de Minecraft, avec des ponts, des panneaux et quelques auberges.",
     "tools": "La dame pose toute la largeur du chemin en un passage. Reliez votre base au village ou pavez la rue principale.",

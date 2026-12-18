@@ -25,7 +25,13 @@ The default URL includes the repository path. Use `--base https://your.host/proj
 - `page.html` contains the home page and navigation. `guide.html` contains the guides. Language links point to the same guide. All text, recipes, FAQs and release links are in the HTML. Search uses the generated local index. JavaScript adds a calculator, language and media dialogs, and release filtering.
 - `release.json` records official release assets. Refresh the list from GitHub Releases, check every game version and loader, then review the instructions in all languages. The calculator assumes default survival costs and a straight path.
 - Each published guide has a self-canonical URL and reciprocal language links with an English fallback. All six pages in each language, including the editor guide, are in the sitemap.
-- Check the published sitemap in Google Search Console under the site URL prefix. Track impressions and clicks by query, page and country. Eligibility for search does not guarantee rankings or citations.
+- The `search` entries supply the home page description and the search titles for the home page, tools, generated roads and the editor. The site test follows HTML links from the English home page to all translations and checks for duplicate titles and descriptions.
+
+## Indexing
+
+The Pages workflow reads the public Google verification tag from the repository variable `GOOGLE_SITE_VERIFICATION`. It belongs only on the home page of the [URL prefix](https://grodionn.github.io/four-winds-roadworks/). Local builds omit it by default. Use the same environment for the builder and the test.
+
+Submit [sitemap.xml](https://grodionn.github.io/four-winds-roadworks/sitemap.xml) for the project URL prefix in Google Search Console and the host in Yandex Webmaster. The [host repository](https://github.com/grodionn/grodionn.github.io) publishes robots.txt and the Yandex verification files. After a release, notify IndexNow only of changed URLs. Check impressions and clicks by query, country and page in the webmaster reports.
 
 ## Media
 

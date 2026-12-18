@@ -39,6 +39,13 @@
     "editor": "Zaplanuj drogi na mapie",
     "install": "Pobierz i zainstaluj Four Winds Roadworks"
   },
+  "search": {
+    "home": "Mod na drogi do Minecrafta",
+    "roads": "Jak powstają drogi między wioskami w Minecrafcie",
+    "description": "Weź ubijak i brukuj drogę w trakcie marszu. Mod łączy wioski drogami z mostami i drogowskazami. Przed utworzeniem świata możesz wytyczyć własne trasy na mapie.",
+    "tools": "Jak budować drogi ubijakiem",
+    "editor": "Jak wytyczyć trasę w edytorze dróg"
+  },
   "lead": {
     "home": "Z ubijakiem w ręku wybrukujesz całą ulicę za jednym przejściem. Four Winds wytycza też drogi między wioskami w Minecrafcie, stawia mosty, drogowskazy i przydrożne zajazdy.",
     "tools": "Ubijak układa całą szerokość drogi za jednym przejściem. Połącz bazę z wioską albo wybrukuj główną ulicę.",

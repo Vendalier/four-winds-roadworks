@@ -39,6 +39,13 @@
     "editor": "Road editor",
     "install": "Download and install Four Winds Roadworks"
   },
+  "search": {
+    "home": "Minecraft Roads Mod",
+    "roads": "Road generation between villages in Minecraft",
+    "description": "Build roads as you walk with a rammer. Four Winds connects villages with roads, bridges and signposts. Draw your own routes on the map before you start a world.",
+    "tools": "How to build roads with rammers in Minecraft",
+    "editor": "Planning routes in the Minecraft road editor"
+  },
   "lead": {
     "home": "Pave a street as you walk. Follow roads between Minecraft villages or plan your own routes on the map.",
     "tools": "A rammer lays the full width of a road as you walk. The tool you pick determines the surface, from packed dirt to stone bricks.",

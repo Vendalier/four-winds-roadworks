@@ -4,7 +4,7 @@
 
 [Установка](#как-играть) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/grodions-four-winds-roadworks) · [Галерея](docs/gallery/README.ru.md) · [Вики на 15 языках](https://grodionn.github.io/four-winds-roadworks/ru/) · [Руководство](wiki/ru/index.md) · [Сообщить о проблеме](https://github.com/grodionn/four-winds-roadworks/issues/new/choose) · [Работа над модом](CONTRIBUTING.md) · [English](README.md)
 
-[Прокладывайте дороги](wiki/ru/rammers.md) на ходу с помощью одной из четырёх трамбовок. Four Winds Roadworks также [соединяет деревни дорогами](wiki/ru/roads.md) с мостами, трактирами и указателями. Перед созданием мира в [редакторе дорог](wiki/ru/editor.md) можно добавить дорогу, изменить её маршрут и перенести точку появления.
+[Прокладывайте дороги](https://grodionn.github.io/four-winds-roadworks/ru/rammers/) на ходу с помощью одной из четырёх трамбовок. Four Winds Roadworks также [соединяет деревни дорогами](https://grodionn.github.io/four-winds-roadworks/ru/roads/) с мостами, трактирами и указателями. Перед созданием мира в [редакторе дорог](https://grodionn.github.io/four-winds-roadworks/ru/editor/) можно добавить дорогу, изменить её маршрут и перенести точку появления.
 
 [![Две дороги проходят по одному мосту и расходятся на берегу](docs/gallery/shared.jpg)](docs/gallery/README.ru.md)
 

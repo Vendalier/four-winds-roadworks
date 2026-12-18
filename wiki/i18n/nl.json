@@ -39,6 +39,13 @@
     "editor": "Teken wegen op de kaart",
     "install": "Four Winds Roadworks downloaden en installeren"
   },
+  "search": {
+    "home": "Wegenmod voor Minecraft",
+    "roads": "Hoe wegen tussen dorpen ontstaan in Minecraft",
+    "description": "Leg al lopend een weg aan met een stamper. Four Winds verbindt dorpen met wegen, bruggen en wegwijzers. Teken je eigen routes op de kaart voordat je een wereld maakt.",
+    "tools": "Wegen aanleggen met een stamper",
+    "editor": "Routes tekenen in de wegeneditor"
+  },
   "lead": {
     "home": "Met een stamper leg je al lopend een hele straat aan. Four Winds verbindt de dorpen in Minecraft met wegen, bruggen, wegwijzers en af en toe een herberg.",
     "tools": "Een stamper legt in één keer de hele breedte van de weg aan. Verbind je basis met het dorp of bestraat de hoofdstraat.",

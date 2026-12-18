@@ -39,6 +39,13 @@
     "editor": "Straßen auf der Karte planen",
     "install": "Four Winds Roadworks installieren"
   },
+  "search": {
+    "home": "Straßen-Mod für Minecraft",
+    "roads": "Wie Straßen zwischen Dörfern in Minecraft entstehen",
+    "description": "Pflastere mit dem Stampfer beim Gehen eine Straße. Zwischen Dörfern entstehen Straßen mit Brücken und Wegweisern. Eigene Routen planst du auf der Karte.",
+    "tools": "Straßen mit dem Stampfer bauen",
+    "editor": "Straßen im Karteneditor planen"
+  },
   "lead": {
     "home": "Mit einem Stampfer pflasterst du beim Gehen eine ganze Straße. Zwischen den Dörfern deiner Minecraft-Welt entstehen von selbst Wege mit Brücken, Wegweisern und Gasthäusern.",
     "tools": "Ein Stampfer verlegt den Belag über die ganze Breite. Lege einen Feldweg an oder pflastere eine fünf Blöcke breite Straße.",

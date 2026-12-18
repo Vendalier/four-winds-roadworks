@@ -39,6 +39,13 @@
     "editor": "Trace estradas no mapa",
     "install": "Baixar e instalar Four Winds Roadworks"
   },
+  "search": {
+    "home": "Mod de estradas para Minecraft",
+    "roads": "Como surgem as estradas entre vilas no Minecraft",
+    "description": "Pavimente ruas com um soquete enquanto anda. O mod liga as vilas por estradas com pontes e placas. Trace suas próprias rotas no mapa antes de criar o mundo.",
+    "tools": "Como construir estradas com um soquete",
+    "editor": "Como traçar rotas no editor de estradas"
+  },
   "lead": {
     "home": "Com um soquete na mão, dá para calçar uma rua inteira de uma só vez. O Four Winds também gera estradas entre as vilas do Minecraft, com pontes, placas e algumas estalagens pelo caminho.",
     "tools": "O soquete cobre a largura inteira da estrada de uma vez. Ligue a base à vila ou calce a rua principal com paralelepípedos.",

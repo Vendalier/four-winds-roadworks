@@ -39,6 +39,13 @@
     "editor": "Haritada yol planla",
     "install": "Four Winds Roadworks indirme ve kurulum"
   },
+  "search": {
+    "home": "Minecraft yol modu",
+    "roads": "Minecraft’ta köyler arası yollar nasıl oluşur?",
+    "description": "Tokmakla yürürken yol döşe. Mod, köyleri yollarla birbirine bağlar, nehirlere köprüler, kavşaklara tabelalar ekler. Kendi rotanı haritaya çizebilirsin.",
+    "tools": "Tokmakla yol nasıl döşenir?",
+    "editor": "Yol düzenleyicisinde rota çizme"
+  },
   "lead": {
     "home": "Elinde bir tokmakla tek geçişte bütün bir sokağı döşeyebilirsin. Four Winds ayrıca Minecraft köylerini birbirine bağlayan yollar, köprüler, yol tabelaları ve hanlar oluşturur.",
     "tools": "Tokmak tek geçişte yolun tüm genişliğini kaplar. Üssünü köye bağla veya ana caddeye parke taşı döşe.",

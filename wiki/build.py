@@ -50,6 +50,9 @@ def main():
     args = ap.parse_args()
     base = args.base.rstrip("/") + "/"
     assert re.fullmatch(r"https://[a-zA-Z0-9.-]+/([a-zA-Z0-9._-]+/)*",base)
+    verification = os.getenv("GOOGLE_SITE_VERIFICATION", "").strip()
+    if verification and not re.fullmatch(r"[A-Za-z0-9_-]+", verification):
+        raise ValueError("Use only the content of the Google verification meta tag")
     out = args.output.resolve()
     assert out not in (ROOT, HERE) and HERE not in out.parents
     assets = out/"assets"
@@ -93,12 +96,10 @@ def main():
             canonical=base+path
             langs={k:base+route(k,page) for k in LANG}
             local={k:base+route(lang,k) for k in PAGES}
-            title=t["title"][page]+" · Four Winds Roadworks"
-            if page=="home":
-                title=t["title"][page]+" — Four Winds Roadworks" if lang=="ru" else "Four Winds Roadworks — "+t["title"][page]
-            elif page=="install" and "Four Winds Roadworks" in t["title"][page]:
-                title=t["title"][page]
-            desc=t["lead"][page]
+            title=t["search"].get(page,t["title"][page])
+            if "Four Winds Roadworks" not in title:
+                title += (" — " if page=="home" else " · ") + "Four Winds Roadworks"
+            desc=t["search"]["description"] if page=="home" else t["lead"][page]
             ET.SubElement(ET.SubElement(sitemap,"url"),"loc").text=canonical
             graph={"@context":"https://schema.org","@graph":[
                 {"@type":"WebSite","@id":base+"#site","name":"Four Winds Roadworks","url":base,
@@ -108,7 +109,9 @@ def main():
                  "primaryImageOfPage":{"@type":"ImageObject","url":base+"assets/"+PHOTOS[page]}},
                 {"@type":"SoftwareApplication","@id":base+"#mod","name":"Grodion's Four Winds Roadworks",
                  "url":base,"applicationCategory":"GameApplication","operatingSystem":"Windows, macOS, Linux",
-                 "softwareVersion":version,"description":t["lead"]["home"],
+                 "softwareVersion":version,"description":t["search"]["description"],
+                 "alternateName":"Four Winds Roadworks","softwareRequirements":"Minecraft Java Edition",
+                 "inLanguage":list(LANG),
                  "author":{"@type":"Person","name":"Grodion"},
                  "downloadUrl":local["install"],"sameAs":[PROJECT,CURSE],"license":PROJECT+"/blob/main/LICENSE",
                  "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
@@ -118,6 +121,7 @@ def main():
                     {"@type":"ListItem","position":1,"name":t["nav"]["home"],"item":local["home"]},
                     {"@type":"ListItem","position":2,"name":t["nav"][page],"item":canonical}]})
             write(out/path/"index.html",view.render(t=t, lang=lang, native=native, locales=LANG, canonical=canonical,
+                  verification=verification if not path else "",
                   links=local, languages=langs, p=page, title=title, desc=desc, graph=graph, a=base+"assets/",
                   base=base, shots=SHOTS, hero=PHOTOS[page], tools=tools, item=item, jars=jars,
                   versions=versions, v=version, repo=PROJECT, cf=CURSE, gameid=game_id))

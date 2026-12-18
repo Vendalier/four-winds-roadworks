@@ -39,6 +39,13 @@
     "editor": "Traccia le strade sulla mappa",
     "install": "Scarica e installa Four Winds Roadworks"
   },
+  "search": {
+    "home": "Mod per le strade di Minecraft",
+    "roads": "Come si generano le strade tra villaggi in Minecraft",
+    "description": "Lastrica una strada mentre cammini con la mazzaranga. La mod collega i villaggi con strade, ponti e cartelli. Puoi anche tracciare i percorsi sulla mappa.",
+    "tools": "Costruire strade con la mazzaranga",
+    "editor": "Tracciare percorsi con l’editor stradale"
+  },
   "lead": {
     "home": "Con una mazzaranga puoi lastricare una via in una sola passata. Four Winds genera anche strade tra i villaggi di Minecraft, con ponti, cartelli e qualche locanda.",
     "tools": "La mazzaranga copre l’intera larghezza in una passata. Collega la base al villaggio o lastrica il corso principale.",

@@ -39,6 +39,13 @@
     "editor": "Traza caminos en el mapa",
     "install": "Descargar e instalar Four Winds Roadworks"
   },
+  "search": {
+    "home": "Mod de caminos para Minecraft",
+    "roads": "Cómo se generan los caminos entre aldeas en Minecraft",
+    "description": "Construye caminos al andar con un pisón. El mod conecta las aldeas con caminos, puentes y señales. Traza tus propias rutas en el mapa antes de crear el mundo.",
+    "tools": "Cómo construir caminos con un pisón",
+    "editor": "Cómo trazar rutas en el editor de caminos"
+  },
   "lead": {
     "home": "Con un pisón puedes adoquinar una calle entera de una pasada. Four Winds genera caminos entre las aldeas de Minecraft, con puentes, señales y alguna que otra posada.",
     "tools": "Con el pisón pavimentas todo el ancho de una calle de una sola pasada. Une tu base con la aldea o adoquina la plaza.",
