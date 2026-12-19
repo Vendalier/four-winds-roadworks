@@ -1,10 +1,12 @@
 package dev.fourwinds.roads;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.server.level.ServerLevel;
 
 /**
@@ -12,14 +14,16 @@ import net.minecraft.server.level.ServerLevel;
  *
  * <p>All Streams types are accessed reflectively so Four Winds remains usable without Streams. The
  * generator-only column remains the fallback whenever Streams is absent, its engine is not ready, or a
- * river plan cannot be read. Streams' lean plan supplies the water surface and the planned river bed;
- * it does not generate or modify terrain by itself.
+ * river plan cannot be read. Only already ready plates are read. Missing plates are requested through
+ * the asynchronous prefetch queue, never built or awaited by a road planning thread.
  */
 final class StreamsCompat {
     private static final String WORLDGEN="dev.streamsreflowing.worldgen.StreamsWorldgen";
     private static final String ENGINE="dev.streamsreflowing.core.RiverEngine";
+    private static final String PLATE="dev.streamsreflowing.core.plate.PlateKey";
     private static final String PLAN="dev.streamsreflowing.core.compose.ColumnPlan";
-    private static final long RETRY_NANOS=5_000_000_000L;
+    private static final long RETRY_NANOS=30_000_000_000L;
+    private static final long PREFETCH_INTERVAL_NANOS=2_000_000_000L;
     private static final boolean ENABLED=!"false".equals(System.getProperty("fourwinds.streamsCompat"));
     private static final Map<ServerLevel,Access> WORLDS=Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -41,9 +45,11 @@ final class StreamsCompat {
 
     private static final class Access {
         private volatile Object engine;
-        private Method engineIfPresent,planLean,inChannel,waterSurfaceY,bedY;
+        private Method engineIfPresent,platesNear,planWithin,whenPlatesReadyNear;
+        private Method inChannel,waterSurfaceY,bedY,distance;
         private long lastLookup;
-        private boolean lookupAttempted,activeLogged;
+        private boolean lookupAttempted,activeLogged,methodsReady;
+        private final AtomicLong lastPrefetch=new AtomicLong();
 
         int surface(ServerLevel level,int x,int z,int fallback) {
             Object plan=plan(level,x,z);
@@ -87,13 +93,41 @@ final class StreamsCompat {
             if (current==null) current=engine(level);
             if (current==null) return null;
             try {
-                return planLean.invoke(current,x,z);
+                prefetch(current,x,z);
+                Object plates=platesNear.invoke(current,(double)x+0.5,(double)z+0.5,0.0);
+                int count=Array.getLength(plates);
+                Object best=null;
+                double bestDistance=Double.MAX_VALUE;
+                for (int i=0;i<count;i++) {
+                    Object plate=Array.get(plates,i);
+                    Object candidate=planWithin.invoke(current,plate,x,z);
+                    if (!channel(candidate)) continue;
+                    double candidateDistance=((Number)distance.invoke(candidate)).doubleValue();
+                    if (best==null || candidateDistance<bestDistance) {
+                        best=candidate;
+                        bestDistance=candidateDistance;
+                    }
+                }
+                return best;
             } catch (InvocationTargetException e) {
                 RoadLog.failed("Reading Streams Reflowing river plan",e.getCause()==null?e:e.getCause());
                 return null;
             } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
                 RoadLog.failed("Reading Streams Reflowing river plan",e);
                 return null;
+            }
+        }
+
+        private void prefetch(Object current,int x,int z) {
+            if (whenPlatesReadyNear==null) return;
+            long now=System.nanoTime();
+            long previous=lastPrefetch.get();
+            if (now-previous<PREFETCH_INTERVAL_NANOS) return;
+            if (!lastPrefetch.compareAndSet(previous,now)) return;
+            try {
+                whenPlatesReadyNear.invoke(current,(double)x+0.5,(double)z+0.5,0.0);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                // Prefetch is optional. The next survey can request it again.
             }
         }
 
@@ -104,15 +138,32 @@ final class StreamsCompat {
             lookupAttempted=true;
             lastLookup=now;
             try {
-                if (engineIfPresent==null) {
+                if (!methodsReady) {
                     Class<?> worldgen=load(WORLDGEN);
-                    engineIfPresent=worldgen.getMethod("engineIfPresent",ServerLevel.class);
+                    Method engineMethod=worldgen.getMethod("engineIfPresent",ServerLevel.class);
                     Class<?> engineClass=load(ENGINE);
-                    planLean=engineClass.getMethod("planLean",int.class,int.class);
+                    Method platesMethod=engineClass.getMethod("platesNear",double.class,double.class,double.class);
+                    Method withinMethod=engineClass.getMethod("planWithin",load(PLATE),int.class,int.class);
+                    Method readyMethod=null;
+                    try {
+                        readyMethod=engineClass.getMethod("whenPlatesReadyNear",double.class,double.class,double.class);
+                    } catch (NoSuchMethodException ignored) {
+                        // Prefetch is optional on older Streams builds.
+                    }
                     Class<?> planClass=load(PLAN);
-                    inChannel=planClass.getMethod("inChannel");
-                    waterSurfaceY=planClass.getMethod("waterSurfaceY");
-                    bedY=planClass.getMethod("bedY");
+                    Method channelMethod=planClass.getMethod("inChannel");
+                    Method waterMethod=planClass.getMethod("waterSurfaceY");
+                    Method bedMethod=planClass.getMethod("bedY");
+                    Method distanceMethod=planClass.getMethod("distance");
+                    engineIfPresent=engineMethod;
+                    platesNear=platesMethod;
+                    planWithin=withinMethod;
+                    whenPlatesReadyNear=readyMethod;
+                    inChannel=channelMethod;
+                    waterSurfaceY=waterMethod;
+                    bedY=bedMethod;
+                    distance=distanceMethod;
+                    methodsReady=true;
                 }
                 Object found=engineIfPresent.invoke(null,level);
                 if (found!=null) {
@@ -123,7 +174,7 @@ final class StreamsCompat {
                     }
                 }
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
-                // Streams is optional. A later survey will retry after the retry delay.
+                // Streams is optional. Retry later without keeping partial method lookups.
             }
             return engine;
         }
@@ -133,7 +184,8 @@ final class StreamsCompat {
                 return Class.forName(name);
             } catch (ClassNotFoundException notFound) {
                 ClassLoader loader=Thread.currentThread().getContextClassLoader();
-                return loader==null?Class.forName(name):Class.forName(name,true,loader);
+                if (loader==null) throw notFound;
+                return Class.forName(name,true,loader);
             }
         }
     }
