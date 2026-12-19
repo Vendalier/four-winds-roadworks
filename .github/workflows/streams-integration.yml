@@ -28,6 +28,12 @@ jobs:
           test -f "$asset"
           jar tf "$asset" | grep -q 'dev/fourwinds/roads/StreamsCompat.class'
           echo "path=$asset" >> "$GITHUB_OUTPUT"
+      - name: Inspect Streams 2.17.5 API
+        run: |
+          set -e
+          curl -fL "https://cdn.modrinth.com/data/oLS8HdJ1/versions/9Phpmmh2/StreamsReflowing-1.21.1-neoforge-2.17.5.jar" -o streams.jar
+          javap -classpath streams.jar -public dev.streamsreflowing.core.RiverEngine dev.streamsreflowing.core.compose.ColumnPlan dev.streamsreflowing.core.plate.PlateKey dev.streamsreflowing.worldgen.StreamsWorldgen > streams-api.txt
+          unzip -p streams.jar META-INF/neoforge.mods.toml | grep "version=" > streams-version.txt
       - name: Publish base64 jar to streams-dist branch
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,6 +48,6 @@ jobs:
           git rm -rf .
           mkdir -p parts
           split -b 20000 -d -a 3 --additional-suffix=.b64 roads.b64 parts/roads-part-
-          git add roads.b64 roads.sha256 parts
+          git add roads.b64 roads.sha256 streams-api.txt streams-version.txt parts
           git commit -m "Streams roadworks jar"
           git push origin streams-dist --force
