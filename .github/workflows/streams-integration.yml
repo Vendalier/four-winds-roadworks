@@ -40,6 +40,8 @@ jobs:
           git config user.email "build-bot@users.noreply.github.com"
           git checkout --orphan streams-dist
           git rm -rf .
-          git add roads.b64 roads.sha256
+          mkdir -p parts
+          split -b 20000 -d -a 3 --additional-suffix=.b64 roads.b64 parts/roads-part-
+          git add roads.b64 roads.sha256 parts
           git commit -m "Streams roadworks jar"
           git push origin streams-dist --force
