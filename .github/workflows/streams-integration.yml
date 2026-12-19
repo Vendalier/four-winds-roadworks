@@ -29,11 +29,18 @@ jobs:
           jar tf "$asset" | grep -q 'dev/fourwinds/roads/StreamsCompat.class'
           echo "path=$asset" >> "$GITHUB_OUTPUT"
       - name: Inspect Streams 2.17.5 API
+        continue-on-error: true
         run: |
-          set -e
+          set +e
+          : > streams-api.txt
+          : > streams-version.txt
           curl -fL "https://cdn.modrinth.com/data/oLS8HdJ1/versions/9Phpmmh2/StreamsReflowing-1.21.1-neoforge-2.17.5.jar" -o streams.jar
-          javap -classpath streams.jar -public dev.streamsreflowing.core.RiverEngine dev.streamsreflowing.core.compose.ColumnPlan dev.streamsreflowing.core.plate.PlateKey dev.streamsreflowing.worldgen.StreamsWorldgen > streams-api.txt
-          unzip -p streams.jar META-INF/neoforge.mods.toml | grep "version=" > streams-version.txt
+          echo "curl exit=$?" >> streams-api.txt
+          if [ -f streams.jar ]; then
+            javap -classpath streams.jar -public dev.streamsreflowing.core.RiverEngine dev.streamsreflowing.core.compose.ColumnPlan dev.streamsreflowing.core.plate.PlateKey dev.streamsreflowing.worldgen.StreamsWorldgen > streams-api.txt 2>&1
+            echo "javap exit=$?" >> streams-api.txt
+            unzip -p streams.jar META-INF/neoforge.mods.toml > streams-version.txt 2>&1
+          fi
       - name: Publish base64 jar to streams-dist branch
         env:
           GH_TOKEN: ${{ github.token }}
