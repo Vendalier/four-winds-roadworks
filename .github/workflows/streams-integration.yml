@@ -37,7 +37,7 @@ jobs:
           curl -fL "https://cdn.modrinth.com/data/oLS8HdJ1/versions/9Phpmmh2/StreamsReflowing-1.21.1-neoforge-2.17.5.jar" -o streams.jar
           echo "curl exit=$?" >> streams-api.txt
           if [ -f streams.jar ]; then
-            javap -classpath streams.jar -public dev.streamsreflowing.core.RiverEngine dev.streamsreflowing.core.compose.ColumnPlan dev.streamsreflowing.core.plate.PlateKey dev.streamsreflowing.worldgen.StreamsWorldgen > streams-api.txt 2>&1
+            javap -classpath streams.jar -public dev.streamsreflowing.core.RiverEngine dev.streamsreflowing.core.compose.ColumnPlan dev.streamsreflowing.core.plate.PlateKey dev.streamsreflowing.worldgen.StreamsWorldgen dev.streamsreflowing.worldgen.StreamPrefetcher > streams-api.txt 2>&1
             echo "javap exit=$?" >> streams-api.txt
             unzip -p streams.jar META-INF/neoforge.mods.toml > streams-version.txt 2>&1
           fi
