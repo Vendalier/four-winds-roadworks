@@ -1,0 +1,45 @@
+name: Build Streams integration
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build Four Winds 1.21.1
+        run: ./gradlew --no-daemon build
+      - name: Package and verify the installable jar
+        id: package
+        run: |
+          set -e
+          asset=$(python3 tools/package_release.py --project .)
+          test -f "$asset"
+          jar tf "$asset" | grep -q 'dev/fourwinds/roads/StreamsCompat.class'
+          echo "path=$asset" >> "$GITHUB_OUTPUT"
+      - name: Publish base64 jar to streams-dist branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          JAR="${{ steps.package.outputs.path }}"
+          base64 -w 76 "$JAR" > roads.b64
+          sha256sum "$JAR" | awk '{print $1}' > roads.sha256
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git checkout --orphan streams-dist
+          git rm -rf .
+          git add roads.b64 roads.sha256
+          git commit -m "Streams roadworks jar"
+          git push origin streams-dist --force

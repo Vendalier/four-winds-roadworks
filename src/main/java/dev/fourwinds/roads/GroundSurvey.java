@@ -54,7 +54,8 @@ final class GroundSurvey {
     /** The exact ground of one column. */
     int surface(int x,int z) {
         short[] tile=Caches.once(tiles,RoadGame.chunkKey(x>>4,z>>4),()->tile(x>>4,z>>4));
-        return tile[(x&15)|((z&15)<<4)];
+        int value=tile[(x&15)|((z&15)<<4)];
+        return StreamsCompat.surface(world.get(),x,z,value);
     }
 
     /**
@@ -62,7 +63,10 @@ final class GroundSurvey {
      * A single column is costly, so this is only for the few columns of a crossing that may be a ford. A generator
      * that gives one height for every heightmap (TerraFirmaCraft) answers the surface, so its water seems dry.
      */
-    int bed(int x,int z) { return RoadGame.baseHeight(world.get(),x,z,Heightmap.Types.OCEAN_FLOOR_WG)-1; }
+    int bed(int x,int z) {
+        int value=RoadGame.baseHeight(world.get(),x,z,Heightmap.Types.OCEAN_FLOOR_WG)-1;
+        return StreamsCompat.bed(world.get(),x,z,value);
+    }
 
     /**
      * The lie of the land, packed like {@link #surface}: the top of the generator's final density at one column,
@@ -73,19 +77,19 @@ final class GroundSurvey {
         var stripe=coarse[(int)(it.unimi.dsi.fastutil.HashCommon.mix(key)>>>32)&(STRIPES-1)];
         synchronized (stripe) {
             short known=stripe.get(key);
-            if (known!=MISSING) return known;
+            if (known!=MISSING) return StreamsCompat.surface(world.get(),x,z,known);
         }
         int value=readEstimate(x,z);
         synchronized (stripe) {
             if (stripe.size()>=8192) stripe.clear();
             stripe.put(key,(short)value);
         }
-        return value;
+        return StreamsCompat.surface(world.get(),x,z,value);
     }
 
     // Share the search lattice with the preview. Fine cartographic detail is used only by the map.
     int estimateOnce(int x,int z) {
-        return ((x|z)&7)==0?estimate(x,z):readEstimate(x,z);
+        return ((x|z)&7)==0?estimate(x,z):StreamsCompat.surface(world.get(),x,z,readEstimate(x,z));
     }
 
     private int readEstimate(int x,int z) {
