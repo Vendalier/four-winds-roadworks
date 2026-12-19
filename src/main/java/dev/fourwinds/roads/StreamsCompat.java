@@ -46,7 +46,7 @@ final class StreamsCompat {
         private Method engineIfPresent,platesNear,planWithin,platesReady;
         private Method inChannel,waterSurfaceY,bedY;
         private long lastLookup;
-        private boolean lookupAttempted,activeLogged,methodsReady;
+        private boolean lookupAttempted,activeLogged,methodsReady,initializationWarningLogged;
 
         int surface(ServerLevel level,int x,int z,int fallback) {
             Object plan=plan(level,x,z);
@@ -148,20 +148,36 @@ final class StreamsCompat {
                         System.out.println("[Four Winds Roadworks] Streams Reflowing river survey enabled");
                     }
                 }
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
-                // Streams is optional. Retry later without keeping partial method lookups.
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                if (!initializationWarningLogged) {
+                    initializationWarningLogged=true;
+                    System.out.println("[Four Winds Roadworks] Streams Reflowing river survey unavailable: "+error);
+                }
             }
             return engine;
         }
 
         private static Class<?> load(String name) throws ClassNotFoundException {
+            ClassNotFoundException failure;
             try {
                 return Class.forName(name);
-            } catch (ClassNotFoundException notFound) {
-                ClassLoader loader=Thread.currentThread().getContextClassLoader();
-                if (loader==null) throw notFound;
-                return Class.forName(name,true,loader);
+            } catch (ClassNotFoundException e) {
+                failure=e;
+            } catch (LinkageError e) {
+                failure=new ClassNotFoundException(name,e);
             }
-        }
-    }
+            ClassLoader context=Thread.currentThread().getContextClassLoader();
+            ClassLoader own=StreamsCompat.class.getClassLoader();
+            ClassLoader system=ClassLoader.getSystemClassLoader();
+            ClassLoader[] loaders={context,own,system};
+            for (ClassLoader loader:loaders) {
+                if (loader==null) continue;
+                try {
+                    return Class.forName(name,true,loader);
+                } catch (ClassNotFoundException | LinkageError ignored) {
+                    // Try the next mod class loader.
+                }
+            }
+            throw failure;
+        }    }
 }
