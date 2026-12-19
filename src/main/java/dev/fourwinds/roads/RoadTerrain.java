@@ -91,20 +91,33 @@ final class RoadTerrain {
     private List<ProtectedPiece> protection(Point p) {
         var chunk=new ChunkPos(p.x()>>4,p.z()>>4);
         return structuresByChunk.computeIfAbsent(RoadGame.chunkKey(chunk),key->{
-            var structures=RoadApi.registry(level.registryAccess(),RoadApi.STRUCTURE);
-            return VillageAccess.inChunk(level,chunk).stream()
-                .flatMap(start -> {
-                    var holder = RoadApi.holder(structures,RoadApi.key(structures,VillageAccess.type(start)).orElseThrow());
-                    boolean village = holder.is(VillageAccess.DESTINATIONS);
-                    boolean pixies = Places.PIXIES.equals(structures.getKey(VillageAccess.type(start)));
-                    return start.getPieces().stream().map(piece -> new ProtectedPiece(RoadCompat.box(piece),
-                            village && RoadCompat.street(piece),pixies));
-                })
-                .filter(piece -> piece.box.intersects(chunk.getMinBlockX(), chunk.getMinBlockZ(),chunk.getMaxBlockX(),chunk.getMaxBlockZ()))
-                .toList();
+            try {
+                var structures=RoadApi.registry(level.registryAccess(),RoadApi.STRUCTURE);
+                return VillageAccess.inChunk(level,chunk).stream()
+                    .flatMap(start -> {
+                        var holder = RoadApi.holder(structures,RoadApi.key(structures,VillageAccess.type(start)).orElseThrow());
+                        boolean village = holder.is(VillageAccess.DESTINATIONS);
+                        boolean pixies = Places.PIXIES.equals(structures.getKey(VillageAccess.type(start)));
+                        return start.getPieces().stream().map(piece -> new ProtectedPiece(RoadCompat.box(piece),
+                                village && RoadCompat.street(piece),pixies));
+                    })
+                    .filter(piece -> piece.box.intersects(chunk.getMinBlockX(), chunk.getMinBlockZ(),chunk.getMaxBlockX(), chunk.getMaxBlockZ()))
+                    .toList();
+            } catch (RuntimeException error) {
+                // C2ME can request a neighbour before its structure starts are available.
+                if (unavailableChunk(error)) return List.<ProtectedPiece>of();
+                throw error;
+            }
         });
     }
 
+    private static boolean unavailableChunk(Throwable error) {
+        for (Throwable current=error; current!=null; current=current.getCause()) {
+            if (current instanceof IllegalStateException
+                    && "Requested chunk unavailable during world generation".equals(current.getMessage())) return true;
+        }
+        return false;
+    }
     RoadColumn column(Point p) {
         long key = Column.key(p.x(),p.z());
         RoadColumn known = samples.get(key);
